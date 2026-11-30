@@ -13,11 +13,12 @@
 # semanticTokenColors. 色差用 CIEDE2000: < 3 视为单独看无法分辨, >= 5 视为明显差异.
 import json, os, re, sys
 from collections import defaultdict
+from itertools import groupby
 
 sys.dont_write_bytecode = True
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', d) for d in ('lib', 'gen', 'check', 'lab')]
-from colorlib import blend, de2000, h
-from themefile import load
+from colorlib import blend, de2000
+from themefile import load, norm_hex, parse_alpha
 from schema import registry
 
 REGISTRY = registry()['colors']
@@ -38,15 +39,17 @@ CORE = ['editor.background', 'editor.foreground', 'token:comment', 'token:keywor
 
 
 def parse(v, under):
-    if not isinstance(v, str) or not v.startswith('#'):
+    color = parse_alpha(v) if norm_hex(v) else None
+    if color is None:
         return None
-    s = v.lstrip('#')
-    if len(s) in (3, 4):
-        s = ''.join(ch * 2 for ch in s)
-    if len(s) not in (6, 8):
-        return None
-    c = h(s[:6])
-    return blend(c, under, int(s[6:8], 16) / 255) if len(s) == 8 else c
+    rgb, alpha = color
+    return blend(rgb, under, alpha) if alpha < 1 else rgb
+
+
+def scopes_of(rule):
+    scopes = rule.get('scope') or []
+    return [s.strip() for sc in (scopes if isinstance(scopes, list) else [scopes])
+            for s in sc.split(',') if s.strip()]
 
 
 def items(t: dict) -> dict:
@@ -66,11 +69,8 @@ def items(t: dict) -> dict:
         rgb = parse(fg, bg)
         if not rgb:
             continue
-        scopes = r.get('scope') or []
-        for sc in scopes if isinstance(scopes, list) else [scopes]:
-            for s in str(sc).split(','):
-                if s.strip():
-                    out['token:' + s.strip()] = (fg, rgb)
+        for scope in scopes_of(r):
+            out['token:' + scope] = (fg, rgb)
     for k, v in (t.get('semanticTokenColors') or {}).items():
         fg = v if isinstance(v, str) else v.get('foreground')
         rgb = parse(fg, bg)
@@ -86,9 +86,9 @@ def compare(a: dict, b: dict) -> dict:
     groups = defaultdict(list)
     for k, d in diffs.items():
         if d >= DISTINCT:
-            groups[(ia[k][0].upper(), ib[k][0].upper())].append(k)
+            groups[(norm_hex(ia[k][0]), norm_hex(ib[k][0]))].append(k)
     ranked = sorted(groups.items(), key=lambda g: (-max(diffs[k] for k in g[1]), g[0]))
-    opaque = lambda v: h(v.lstrip('#')[:6])
+    opaque = lambda v: parse_alpha(v)[0]
     clusters = []
     for (ca, cb), keys in ranked:
         for cl in clusters:
@@ -145,14 +145,22 @@ def merge(pa: str, pb: str, r: dict, take: set[int], out: str) -> None:
     a, b = load(pa), load(pb)
     ib = items(b)
     chosen = {k for i, (_, keys, _) in enumerate(r['groups'], 1) if i in take for k in keys}
+    token_changes = {k[len('token:'):]: ib[k][0] for k in chosen if k.startswith('token:')}
+    if token_changes:
+        rules = []
+        for rule in a.get('tokenColors', []):
+            settings = rule.get('settings', {})
+            scopes = scopes_of(rule)
+            if 'foreground' not in settings or not token_changes.keys() & set(scopes):
+                rules.append(rule)
+                continue
+            by_color = groupby(scopes, key=lambda scope: token_changes.get(scope, settings['foreground']))
+            for color, group in by_color:
+                rules.append({**rule, 'scope': list(group), 'settings': {**settings, 'foreground': color}})
+        a['tokenColors'] = rules
     for k in chosen:
         if k.startswith('token:'):
-            scope = k[len('token:'):]
-            for rule in a.get('tokenColors', []):
-                scopes = rule.get('scope') or []
-                flat = [s.strip() for sc in (scopes if isinstance(scopes, list) else [scopes]) for s in str(sc).split(',')]
-                if scope in flat and 'foreground' in rule.get('settings', {}):
-                    rule['settings']['foreground'] = ib[k][0]
+            continue
         elif k.startswith('semantic:'):
             key = k[len('semantic:'):]
             v = a['semanticTokenColors'][key]

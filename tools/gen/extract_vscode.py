@@ -23,6 +23,10 @@ def main() -> int:
     res = os.path.join(app, 'Contents', 'Resources', 'app')
     src = open(os.path.join(res, 'out', 'vs', 'workbench', 'workbench.desktop.main.js'), encoding='utf-8', errors='replace').read()
     version = json.load(open(os.path.join(res, 'package.json')))['version']
+    reg = extract_registry.build(res, src, version)
+    if isinstance(reg, str):
+        print(f'{reg}, 未写入颜色注册表或说明', file=sys.stderr)
+        return 1
     os.makedirs(out, exist_ok=True)
     rc = 0
 
@@ -34,10 +38,6 @@ def main() -> int:
         print('  失败', k, v)
     rc |= bool(failed)
 
-    reg = extract_registry.build(res, src, version)
-    if isinstance(reg, str):
-        print(f'{reg}, 未写入 color-registry.json', file=sys.stderr)
-        return 1
     path = os.path.join(out, 'color-registry.json')
     json.dump(reg, open(path, 'w', encoding='utf-8'), indent='\t')
     colors = reg['colors'].values()

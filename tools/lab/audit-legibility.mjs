@@ -8,7 +8,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
+import { promisify } from "node:util";
+import { captureBatches, captureIndex } from "./capture-batches.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const argv = process.argv.slice(2);
@@ -35,17 +37,9 @@ const allThemes = JSON.parse(fs.readFileSync(path.join(REPO, "package.json"), "u
 	.sort((a, b) => rank(a.file) - rank(b.file) || a.file.localeCompare(b.file));
 const themes = allThemes.filter(t => !filters.length || filters.some(f => t.file.includes(f)));
 
+const exec = promisify(execFile);
 const runAsync = (cmd, args, env = {}) =>
-	new Promise((res, rej) => {
-		const p = spawn(cmd, args, {
-			cwd: REPO,
-			env: { ...process.env, ...env },
-			stdio: ["ignore", "inherit", "inherit"],
-		});
-		p.on("exit", code =>
-			code === 0 ? res() : rej(new Error(`${cmd} ${args.join(" ")} 失败`))
-		);
-	});
+	exec(cmd, args, { cwd: REPO, env: { ...process.env, ...env }, timeout: 120000 });
 const readJson = f => {
 	try {
 		return JSON.parse(fs.readFileSync(f, "utf8"));
@@ -53,25 +47,24 @@ const readJson = f => {
 		return null;
 	}
 };
-const progressFile = path.join(out, "progress.json");
+const setNames = Object.keys(SETS);
 
 // ======== 页面 ========
 function build() {
-	const progress = readJson(progressFile) || {
-		done: [],
-		total: allThemes.length,
-		running: false,
-	};
+	const index = captureIndex(out, setNames, "audit");
+	const progress = index.progress || { done: [], total: allThemes.length, running: false };
 	const fixes = readJson(path.join(out, "fixes.json")) || {};
 	const issues = new Map();
 	const keyInfo = {};
 	for (const t of allThemes) {
+		const root = index.root(t.file);
+		if (root === null) continue;
 		const orig = readJson(path.join(REPO, "assets/source", `${t.file}.json`));
 		if (!orig) continue;
 		const per = Object.fromEntries(
 			Object.keys(SETS).map(s => [
 				s,
-				readJson(path.join(out, "_themes", s, `${t.file}.json`))?.colors || {},
+				readJson(path.join(out, root, "_themes", s, `${t.file}.json`))?.colors || {},
 			])
 		);
 		const info = k => {
@@ -93,7 +86,7 @@ function build() {
 		for (const s of Object.keys(SETS)) {
 			for (const scene of ["a", "b", "c"]) {
 				const name = `${t.file}-${scene}`;
-				const r = readJson(path.join(out, s, "audit", `${name}.json`));
+				const r = readJson(path.join(out, root, s, "audit", `${name}.json`));
 				if (!r) continue;
 				for (const it of r.items) {
 					// 两档按 种类 + 来源键 + 位置 对齐(颜色在两档间可能不同)
@@ -121,8 +114,8 @@ function build() {
 					const g = issues.get(id);
 					g.sets[s] = {
 						...it,
-						crop: it.crop && `${s}/audit/${it.crop}`,
-						shot: `${s}/${name}.jpg`,
+						crop: it.crop && path.posix.join(root, s, "audit", it.crop),
+						shot: path.posix.join(root, s, `${name}.jpg`),
 					};
 					for (const k of [...it.fgSrc.keys, ...it.bgSrc.keys])
 						keyInfo[`${t.file}|${k}`] ||= info(k);
@@ -190,7 +183,10 @@ function build() {
 			1
 		)
 	);
-	const stamp = spawnSync("date", ["+%Y-%m-%d %H:%M:%S"], { encoding: "utf8" }).stdout.trim();
+	const stamp = spawnSync("date", ["+%Y-%m-%d %H:%M:%S"], {
+		encoding: "utf8",
+		timeout: 5000,
+	}).stdout.trim();
 	const data = {
 		issues: list,
 		keyInfo,
@@ -335,56 +331,30 @@ if (htmlOnly) {
 	console.log(`已重建 ${path.join(out, "index.html")}`);
 	process.exit(0);
 }
-console.log("== 补全段与两档主题");
-await runAsync("uv", ["run", "-q", "tools/gen/complete.py"]);
-await Promise.all(
-	Object.entries(SETS).map(([s, v]) =>
-		runAsync(
-			"uv",
-			["run", "-q", "tools/gen/gen_vscode.py", "--out", path.join(out, "_themes", s)],
-			{ COMFORT_STEPS: v.steps }
-		)
-	)
-);
-// 进度按全部主题计: 之前查过而这次不重查的主题仍算已查
-const prev = readJson(progressFile)?.done || [];
-const progress = {
-	done: prev.filter(f => !themes.some(t => t.file === f)),
-	total: allThemes.length,
-	running: true,
-};
-fs.writeFileSync(progressFile, JSON.stringify(progress));
-build();
-console.log(`页面: ${path.join(out, "index.html")}`);
-for (const t of themes) {
-	const job = path.join(out, "_themes", `job-${t.file}.json`);
-	fs.writeFileSync(
-		job,
-		JSON.stringify({
-			sets: Object.keys(SETS).map(s => ({
-				dir: path.join(out, s),
-				src: path.join(out, "_themes", s),
-			})),
-			filter: [t.file],
-			jpg: true,
-			audit: path.join(REPO, "tools/lab/audit-dom.mjs"),
-		})
-	);
-	console.log(`== ${t.label}`);
-	const r = spawnSync("node", ["tools/shoot/shoot.mjs", "--job", job], {
-		cwd: REPO,
-		stdio: "inherit",
-	});
-	if (r.status !== 0) {
-		console.error(`${t.label} 截图或检查失败, 跳过`);
-		continue;
-	}
-	progress.done.push(t.file);
-	fs.writeFileSync(progressFile, JSON.stringify(progress));
-	build();
-	console.log(`已更新页面(${progress.done.length}/${allThemes.length})`);
+const failed = await captureBatches({
+	out,
+	repo: REPO,
+	themes,
+	allThemes,
+	sets: setNames,
+	audit: "audit",
+	updated: build,
+	prepare: async scratch => {
+		console.log("== 补全段与两档主题");
+		await runAsync("uv", ["run", "-q", "tools/gen/complete.py"]);
+		const sources = Object.fromEntries(setNames.map(set => [set, path.join(scratch, set)]));
+		await Promise.all(
+			setNames.map(set =>
+				runAsync("uv", ["run", "-q", "tools/gen/gen_vscode.py", "--out", sources[set]], {
+					COMFORT_STEPS: SETS[set].steps,
+				})
+			)
+		);
+		return sources;
+	},
+});
+if (failed) {
+	console.error(`完成部分采集, ${failed} 个主题失败: ${path.join(out, "index.html")}`);
+	process.exit(1);
 }
-progress.running = false;
-fs.writeFileSync(progressFile, JSON.stringify(progress));
-build();
 console.log(`完成: ${path.join(out, "index.html")}`);

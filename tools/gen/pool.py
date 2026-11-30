@@ -312,11 +312,11 @@ def update(themes: list[dict]) -> None:
 
 
 def main() -> int:
-    from themes import build as build_themes
+    from themes import manifest
     if '--update' in sys.argv:
-        update(build_themes())
+        update(manifest())
         return 0
-    pool = build(build_themes())
+    pool = build(manifest())
     if '--review' in sys.argv:
         annotate(pool, sys.argv[sys.argv.index('--review') + 1], families(pool), 'pool-review-v1')
         return 0

@@ -5,12 +5,13 @@
 // 输出: <dir>/census/<name>.json 与 <dir>/census/<name>-<序号>.png; 每个主题的 a 场景另存 <主题>-vars.json(全部颜色键的实际取值, 含 VS Code 推导的默认值)
 import fs from "node:fs";
 import path from "node:path";
+import { captureCssColors, revisionCssVar } from "../shoot/theme-state.mjs";
 
 const PAD = 24;
 const PER_ROLE = 7;
 
 // 页面内执行: 只能用浏览器 API; 来源键查找与 tools/lab/audit-dom.mjs 的 sourceOf 同一套做法, 两边改动要同步
-function collect() {
+function collect(revision) {
 	const parse = s => {
 		const m = s && s.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/);
 		return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null;
@@ -101,6 +102,7 @@ function collect() {
 	}
 	for (let i = 0; i < wb.style.length; i++)
 		if (wb.style[i].startsWith("--vscode-")) varVal[wb.style[i]] = 1;
+	delete varVal[revision];
 	const byValue = {};
 	for (const v of Object.keys(varVal)) {
 		const k = norm(wst.getPropertyValue(v));
@@ -525,7 +527,7 @@ function collect() {
 export async function audit(page, { dir, name, log }) {
 	const out = path.join(dir, "census");
 	fs.mkdirSync(out, { recursive: true });
-	const res = await page.evaluate(collect);
+	const res = await page.evaluate(collect, revisionCssVar);
 	const items = res.items;
 	// 分层抽样截图: 每个角色最低 3 处, 最高 1 处, 中间按分位取
 	const byRole = {};
@@ -577,27 +579,7 @@ export async function audit(page, { dir, name, log }) {
 		JSON.stringify({ dark: res.dark, base: res.base, size: res.size, items })
 	);
 	if (name.endsWith("-a")) {
-		const vars = await page.evaluate(() => {
-			const wb = document.querySelector(".monaco-workbench"),
-				st = getComputedStyle(wb),
-				names = new Set(),
-				out = {};
-			for (const sh of document.styleSheets) {
-				try {
-					for (const r of sh.cssRules)
-						if (r.style)
-							for (let i = 0; i < r.style.length; i++)
-								if (r.style[i].startsWith("--vscode-")) names.add(r.style[i]);
-				} catch {}
-			}
-			for (let i = 0; i < wb.style.length; i++)
-				if (wb.style[i].startsWith("--vscode-")) names.add(wb.style[i]);
-			for (const n of names) {
-				const v = st.getPropertyValue(n).trim();
-				if (/^#[0-9a-f]{3,8}$|^rgba?\(/i.test(v)) out[n.slice(9).replace(/-/g, ".")] = v;
-			}
-			return out;
-		});
+		const vars = await captureCssColors(page);
 		fs.writeFileSync(path.join(out, `${name.slice(0, -2)}-vars.json`), JSON.stringify(vars));
 	}
 	log(`普查 ${name}: ${items.length} 组色对, 截图 ${n} 张`);

@@ -5,6 +5,8 @@
 // 规则按顺序取第一条命中的; 依据只看键名, 复核时以键在界面上的实际用途为准.
 export const GROUPS = ["内容", "暗化", "线条", "底色"];
 export const LEVELS = ["强", "中", "弱"];
+export const KEY_LEVELS = GROUPS.flatMap(group => LEVELS.map(level => group + level));
+export const KEY_LEVEL_OPTIONS = [...KEY_LEVELS, "基准", "不适用", "未归类"];
 
 const SEM =
 	/(error|warning|info|hint|success|added|deleted|modified|removed|inserted|conflict|untracked|ignored|renamed|stage|submodule|ansi|charts\.|symbolIcon|bracketHighlight|debugToken|debugIcon|testing\.|gitDecoration|merge|diff|minimapGutter|scmGraph)/i;
@@ -266,14 +268,15 @@ code{color:#e6c07b} .why{color:#8a93a0} .tag{display:inline-block;padding:0 5px;
 组内顺序 强 > 中 > 弱; 语义 = 靠色相表达含义, 照常分级. 结果按键存在浏览器本地, 提交写到标定目录的 key-levels.json.</p>
 <table id="tb"></table></main>
 <script>
-const OPTS = ['内容强', '内容中', '内容弱', '暗化强', '暗化中', '暗化弱', '线条强', '线条中', '线条弱', '底色强', '底色中', '底色弱', '基准', '不适用', '未归类'];
+const OPTS = ${JSON.stringify(KEY_LEVEL_OPTIONS)};
 const LS = 'key-levels';
 let D, st = JSON.parse(localStorage.getItem(LS) || '{}');
 st.over ||= {};
 const save = () => localStorage.setItem(LS, JSON.stringify(st));
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const auto = (k) => k.group + k.level;
-const cur = (k) => st.over[k.key] || D.saved?.overrides?.[k.key] || auto(k);
+const cur = (k) => Object.hasOwn(st.over, k.key) ? st.over[k.key] ?? auto(k) : D.saved?.overrides?.[k.key] ?? auto(k);
+const select = (k, value) => { st.over[k.key] = value === auto(k) ? null : value; save(); };
 function render() {
   const g = fG.value, l = fL.value, u = fU.value, o = fO.value, q = fT.value.toLowerCase();
   const list = D.keys.filter((k) => {
@@ -313,7 +316,7 @@ function render() {
 }
 document.addEventListener('change', (e) => {
   const k = e.target.dataset.k;
-  if (k) { const it = D.keys.find((x) => x.key === k); if (e.target.value === auto(it)) delete st.over[k]; else st.over[k] = e.target.value; save(); }
+  if (k) select(D.keys.find((x) => x.key === k), e.target.value);
   render();
 });
 fT.addEventListener('input', render);
@@ -323,14 +326,23 @@ document.addEventListener('click', (e) => {
   const k = e.target.dataset.sg;
   if (!k) return;
   const it = D.keys.find((x) => x.key === k);
-  st.over[k] = it.suggest[0]; if (st.over[k] === auto(it)) delete st.over[k]; save(); render();
+  select(it, it.suggest[0]); render();
 });
 submit.onclick = async () => {
-  const overrides = { ...(D.saved?.overrides || {}), ...st.over };
+  const sent = { ...st.over };
+  const overrides = { ...(D.saved?.overrides || {}), ...sent };
+  for (const [key, value] of Object.entries(sent)) if (value === null) delete overrides[key];
   for (const k of D.keys) if (overrides[k.key] === auto(k)) delete overrides[k.key];
   const levels = Object.fromEntries(D.keys.map((k) => [k.key, overrides[k.key] || auto(k)]));
-  const r = await fetch('/keys-submit', { method: 'POST', body: JSON.stringify({ overrides, levels }) }).then((x) => x.json()).catch(() => null);
-  msg.textContent = r?.ok ? '已提交 ' + r.at + ', 改动 ' + Object.keys(overrides).length + ' 个' : '提交失败(服务没开?)';
+  submit.disabled = true;
+  const r = await fetch('/keys-submit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ overrides, levels }) }).then((x) => x.json()).catch(() => null);
+  submit.disabled = false;
+  if (r?.ok) {
+    D.saved = r.saved;
+    for (const [key, value] of Object.entries(sent)) if (st.over[key] === value) delete st.over[key];
+    save(); render();
+  }
+  msg.textContent = r?.ok ? '已提交 ' + r.at + ', 改动 ' + Object.keys(r.saved.overrides).length + ' 个' : r?.error || '提交失败(服务没开?)';
 };
 (async () => {
   D = await fetch('keys.json').then((x) => x.json());

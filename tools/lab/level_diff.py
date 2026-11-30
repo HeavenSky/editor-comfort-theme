@@ -14,14 +14,24 @@ OUT = sys.argv[sys.argv.index('--out') + 1] if '--out' in sys.argv else None
 
 
 def main() -> int:
+    def git(*args):
+        return subprocess.run(['git', *args], cwd=ROOT, capture_output=True, text=True,
+                              check=True, timeout=15).stdout
+
+    try:
+        commit = git('rev-parse', '--verify', '--end-of-options', f'{REF}^{{commit}}').strip()
+    except subprocess.CalledProcessError:
+        print(f'无法将 Git 引用解析为提交: {REF}', file=sys.stderr)
+        return 2
+    old_files = set(git('ls-tree', '-rz', '--name-only', commit, '--', 'themes/').split('\0'))
     doc = json.load(open(os.path.join(ROOT, 'assets/levels.json'), encoding='utf-8'))
     ref, kl = set(doc.get('ref') or []), doc['keyLevels']
     names = sorted(f[:-5] for f in os.listdir(os.path.join(ROOT, 'themes')) if f.endswith('.json'))
     names.sort(key=lambda n: (n not in ref, n))
     summary, detail = [], []
     for n in names:
-        shown = subprocess.run(['git', 'show', f'{REF}:themes/{n}.json'], cwd=ROOT, capture_output=True, text=True)
-        old = json.loads(shown.stdout)['colors'] if shown.returncode == 0 else {}
+        previous = f'themes/{n}.json'
+        old = json.loads(git('show', f'{commit}:{previous}'))['colors'] if previous in old_files else {}
         new = json.load(open(os.path.join(ROOT, 'themes', f'{n}.json'), encoding='utf-8'))['colors']
         full = json.load(open(os.path.join(ROOT, 'assets/full-theme', f'{n}-full.json'), encoding='utf-8'))['colors']
         back = sorted(k for k in set(old) | set(new) if old.get(k) != new.get(k) and new.get(k) == full.get(k))

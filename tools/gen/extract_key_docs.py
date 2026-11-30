@@ -287,7 +287,10 @@ class Ctx:
 def scan(src, messages):
     """第一遍: 定位 registerColor 包装函数, 解析全部调用并建立 变量名 -> 颜色键.
     返回 (ctx, calls), calls 为 [(颜色键或 None, 参数 AST 或 None, 错误或 None, 调用位置)]."""
-    reg = re.search(r'(?<![\w$])([\w$]+)\("editor\.background",\{', src).group(1)
+    match = re.search(r'(?<![\w$.])([\w$]+)\(\s*["\']editor\.background["\']\s*,\s*\{', src)
+    if not match:
+        raise ParseError('未找到 editor.background 的颜色注册函数')
+    reg = match.group(1)
     ctx = Ctx(src, messages, reg)
     call_re = re.compile(r'(?<![\w$.])' + re.escape(reg) + r'\(')
     calls = []

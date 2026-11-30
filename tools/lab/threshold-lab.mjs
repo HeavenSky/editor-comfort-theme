@@ -18,14 +18,19 @@
 //       node tools/lab/threshold-lab.mjs report <输出目录>                 看不清排查: 按 assets/levels.json 判定普查到的每组色对, 写 <输出目录>/report.html 与 report.json;
 //                                                                    另写刺眼审查 glare.html(只列脚本拿不定的, 用 serve 打开 /glare.html 才能保存标注)
 //       node tools/lab/threshold-lab.mjs serve <输出目录> [--port 9340]  打开 http://127.0.0.1:9340/ ; /keys 为颜色键分层复核, 提交写 key-levels.json;
-//                                                                    标定页提交写 thresholds.json(另存带时间的副本)与 labels.json
+//                                                                    标定页把门槛和标注一起提交到 thresholds.json.
 import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawn, spawnSync } from "node:child_process";
-import { classify, keysData, KEYS_PAGE } from "./key-levels.mjs";
+import { spawnSync, execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { pipeline } from "node:stream/promises";
+import { promisify } from "node:util";
+import { classify, keysData, KEYS_PAGE, KEY_LEVELS, KEY_LEVEL_OPTIONS } from "./key-levels.mjs";
 import { calibrateByKeys, rulePairs } from "./rule-pairs.mjs";
+import { captureBatches, captureIndex } from "./capture-batches.mjs";
+import { readJsonBody, RequestError, writeJsonAtomic } from "../lib/http-json.mjs";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 // 同色豁免: 线条与底色弱的原值与所在底色 ΔE 低于 SAME_DE 时视为原设计不画; 2 即 OKLab 可辨差(CSS Color 4 色域映射的 JND 0.02 x 100), 低于它人眼分不出线与底.
@@ -56,76 +61,41 @@ const readJson = f => {
 		return null;
 	}
 };
-const stamp = fmt => spawnSync("date", [fmt], { encoding: "utf8" }).stdout.trim();
+const stamp = fmt => spawnSync("date", [fmt], { encoding: "utf8", timeout: 5000 }).stdout.trim();
+const indexOf = () => captureIndex(out, [SET], "census");
+const thresholds = () => readJson(path.join(out, "thresholds.json"));
 fs.mkdirSync(out, { recursive: true });
 
 // ======== 普查 ========
 if (cmd === "collect") {
 	const filters = rest.filter((a, i) => !a.startsWith("--") && rest[i - 1] !== "--src");
 	const themes = allThemes.filter(t => !filters.length || filters.some(f => t.file.includes(f)));
-	const run = (c, a, env = {}) =>
-		new Promise((res, rej) => {
-			const p = spawn(c, a, {
+	const srcArg = rest.includes("--src") ? rest[rest.indexOf("--src") + 1] : null;
+	if (srcArg === undefined || srcArg?.startsWith("--")) throw new Error("--src 需要主题目录");
+	const run = promisify(execFile);
+	const failed = await captureBatches({
+		out,
+		repo: REPO,
+		themes,
+		allThemes,
+		sets: [SET],
+		audit: "census",
+		settings: { "editor.renderWhitespace": "all" },
+		prepare: async scratch => {
+			if (srcArg) return { [SET]: path.resolve(srcArg) };
+			console.log("== 生成全关主题");
+			const opts = {
 				cwd: REPO,
-				env: { ...process.env, ...env },
-				stdio: ["ignore", "ignore", "inherit"],
-			});
-			p.on("exit", code => (code === 0 ? res() : rej(new Error(`${c} ${a.join(" ")} 失败`))));
-		});
-	const src = rest.includes("--src") ? path.resolve(rest[rest.indexOf("--src") + 1]) : null;
-	if (src) {
-		// 普查现成主题(如 themes/ 的默认档), 用于按 assets/levels.json 排查看不清; 不重新生成
-		console.log(`== 复制主题 ${path.relative(REPO, src) || src}`);
-		fs.mkdirSync(path.join(out, "_themes", SET), { recursive: true });
-		for (const t of allThemes)
-			fs.copyFileSync(
-				path.join(src, `${t.file}.json`),
-				path.join(out, "_themes", SET, `${t.file}.json`)
-			);
-	} else {
-		console.log("== 生成全关主题");
-		await run("uv", ["run", "-q", "tools/gen/complete.py"]);
-		await run(
-			"uv",
-			["run", "-q", "tools/gen/gen_vscode.py", "--out", path.join(out, "_themes", SET)],
-			{ COMFORT_STEPS: "none" }
-		);
-	}
-	const pf = path.join(out, "progress.json");
-	const progress = {
-		done: (readJson(pf)?.done || []).filter(f => !themes.some(t => t.file === f)),
-		total: allThemes.length,
-		running: true,
-	};
-	fs.writeFileSync(pf, JSON.stringify(progress));
-	for (const t of themes) {
-		const job = path.join(out, "_themes", `job-${t.file}.json`);
-		fs.writeFileSync(
-			job,
-			JSON.stringify({
-				sets: [{ dir: path.join(out, SET), src: path.join(out, "_themes", SET) }],
-				filter: [t.file],
-				jpg: true,
-				audit: path.join(REPO, "tools/lab/census-dom.mjs"),
-				settings: { "editor.renderWhitespace": "all" },
-			})
-		);
-		console.log(`== ${t.label}`);
-		const r = spawnSync("node", ["tools/shoot/shoot.mjs", "--job", job], {
-			cwd: REPO,
-			stdio: "inherit",
-		});
-		if (r.status !== 0) {
-			console.error(`${t.label} 失败, 跳过`);
-			continue;
-		}
-		progress.done.push(t.file);
-		fs.writeFileSync(pf, JSON.stringify(progress));
-	}
-	progress.running = false;
-	fs.writeFileSync(pf, JSON.stringify(progress));
-	console.log("普查完成");
-	process.exit(0);
+				timeout: 120000,
+				env: { ...process.env, COMFORT_STEPS: "none" },
+			};
+			await run("uv", ["run", "-q", "tools/gen/complete.py"], opts);
+			await run("uv", ["run", "-q", "tools/gen/gen_vscode.py", "--out", scratch], opts);
+			return { [SET]: scratch };
+		},
+	});
+	console.log(failed ? `普查结束, ${failed} 个主题失败` : "普查完成");
+	process.exit(failed ? 1 : 0);
 }
 
 // ======== 数据 ========
@@ -165,7 +135,10 @@ const dE = (a, b) => {
 	return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]) * 100;
 };
 // 注释色: 主题 tokenColors 里作用域为 comment 的前景, 编辑区代码里同色的记为 注释
-const themeJson = f => readJson(path.join(out, "_themes", SET, `${f}.json`));
+const themeJson = (f, index) => {
+	const root = index.root(f);
+	return root === null ? null : readJson(path.join(out, root, "_themes", SET, `${f}.json`));
+};
 const commentColor = t => {
 	let hit = null;
 	for (const r of t?.tokenColors || []) {
@@ -207,13 +180,15 @@ const ROLE_LEVEL = {
 	色块底: "底色弱",
 	"徽标 / 按钮底": "底色强",
 };
-function data() {
+function data(index = indexOf()) {
 	const kl = readJson(path.join(out, "key-levels.json"))?.levels || {};
 	const levelOfKey = k => kl[k] || (({ group, level }) => group + level)(classify(k));
 	const themes = [];
 	const items = [];
 	for (const t of allThemes) {
-		const tj = themeJson(t.file);
+		const root = index.root(t.file);
+		if (root === null) continue;
+		const tj = themeJson(t.file, index);
 		if (!tj) continue;
 		const cc = commentColor(tj);
 		const fg = (tj.colors["editor.foreground"] || "#FFFFFF").slice(0, 7).toUpperCase(),
@@ -221,7 +196,7 @@ function data() {
 		const body = { fg, bg, lc: +apca(rgb(fg), rgb(bg)).toFixed(1), dl: +dL(fg, bg).toFixed(1) };
 		let found = false;
 		for (const scene of ["a", "b", "c"]) {
-			const r = readJson(path.join(out, SET, "census", `${t.file}-${scene}.json`));
+			const r = readJson(path.join(out, root, SET, "census", `${t.file}-${scene}.json`));
 			if (!r) continue;
 			found = true;
 			for (const it of r.items) {
@@ -266,19 +241,21 @@ function data() {
 					dl: +d.toFixed(1),
 					de: +dE(it.fg, it.bg).toFixed(1),
 					id: `${t.file}|${scene}|${role}|${it.fg}|${it.bg}`,
-					crop: it.crop && `${SET}/census/${it.crop}`,
+					crop: it.crop && path.posix.join(root, SET, "census", it.crop),
+					shot: path.posix.join(root, SET, `${t.file}-${scene}.jpg`),
 				});
 			}
 		}
 		// 深浅按主题文件的编辑区底色判断, 不用普查记录(旧普查把浅色误记为深色)
 		if (found) themes.push({ file: t.file, label: t.label, dark: lum(rgb(bg)) < 0.2, body });
 	}
+	const saved = thresholds();
 	return {
 		themes,
 		items,
-		progress: readJson(path.join(out, "progress.json")),
-		saved: readJson(path.join(out, "thresholds.json")),
-		labels: readJson(path.join(out, "labels.json")) || {},
+		progress: index.progress,
+		saved,
+		labels: saved?.labels ?? readJson(path.join(out, "labels.json")) ?? {},
 		keyLevelsAt: readJson(path.join(out, "key-levels.json"))?.at || null,
 	};
 }
@@ -320,7 +297,8 @@ const pickUnder = it => {
 // ======== 导出 ========
 // levels.json: levels(各级门槛, 来自 thresholds.json), keyLevels(颜色键 -> 级, 复核结果优先), pairs(颜色键 -> 普查实测画在其上的底色键, 按出现次数排序)
 if (cmd === "export") {
-	const th = readJson(path.join(out, "thresholds.json"));
+	const th = thresholds();
+	const index = indexOf();
 	if (!th) {
 		console.error("标定目录里没有 thresholds.json(先在标定台提交)");
 		process.exit(1);
@@ -336,8 +314,9 @@ if (cmd === "export") {
 	const keyLevels = Object.fromEntries(
 		[...keys].sort().map(k => [k, kl[k] || (({ group, level }) => group + level)(classify(k))])
 	);
+	const censusItems = data(index).items;
 	const cnt = {};
-	for (const it of data().items) {
+	for (const it of censusItems) {
 		const k = it.selfKeys?.[0],
 			u = pickUnder(it);
 		if (
@@ -372,8 +351,7 @@ if (cmd === "export") {
 		const [, a, b] = oklab(rgb(c));
 		return Math.hypot(a, b) * 100;
 	};
-	const censusItems = data().items,
-		refInst = new Map();
+	const refInst = new Map();
 	// 只用来源键可靠的实例: 无键按角色兜底, 按值反查的会把指示线(如面板标签下的激活线)归成弱档, 把 P95 拉到离谱; 刺眼线不低于上限 hi
 	for (const it of censusItems) {
 		if (!(th.ref || []).includes(it.theme) || !it.key || it.keyNote || it.selfHow === "value")
@@ -430,7 +408,7 @@ if (cmd === "export") {
 		if (censusItems.some(x => x.level === k && (th.ref || []).includes(x.theme))) continue;
 		const samples = [];
 		for (const t of th.ref || []) {
-			const tj = themeJson(t);
+			const tj = themeJson(t, index);
 			if (!tj) continue;
 			const c = tj.colors,
 				body = dL(
@@ -507,7 +485,8 @@ if (cmd === "export") {
 if (cmd === "report") {
 	const L = readJson(path.join(REPO, "assets/levels.json"));
 	const refs = new Set(L.ref);
-	const { themes, items } = data();
+	const index = indexOf();
+	const { themes, items } = data(index);
 	// 键值叠在实测底色上应画出的颜色; 与实测字色不同说明界面另加了透明度(禁用, 非活动的工具栏按钮等), 改键值管不到
 	// 刺眼只判来源键可靠的实例(口径同 export 标定刺眼线): 无键或按值反查的级别可能归错
 	const reliable = it => it.key && !it.keyNote && it.selfHow !== "value";
@@ -557,7 +536,7 @@ if (cmd === "report") {
 		else if (lv.mixLo != null && it.rd < lv.mixLo - 0.05) verdict = "偏淡";
 		else if (lv.hi != null && it.rd > lv.hi + 0.05) verdict = "偏重";
 		if (!verdict) continue;
-		const colors = themeJson(it.theme)?.colors || {};
+		const colors = themeJson(it.theme, index)?.colors || {};
 		const k = it.key,
 			u = pickUnder(it),
 			pair = L.pairs[k];
@@ -606,7 +585,7 @@ if (cmd === "report") {
 			count: it.count || 1,
 			text: (it.texts || []).slice(0, 2).join(" / ").slice(0, 60),
 			crop: it.crop || "",
-			shot: `${SET}/${it.theme}-${it.scene}.jpg`,
+			shot: it.shot,
 		});
 	}
 	// 区分度与相对约束(只报告): 口径同标定台 pairs() / cells() / rulesPage(): 同主题同角色同色对跨场景合并, 线条与底色弱同色的不计; 每级取 rd 中位数
@@ -773,7 +752,7 @@ document.querySelectorAll('#f input').forEach(x=>x.onchange=f);f();</script></bo
 			size: it.size,
 			text: (it.texts || [])[0] || "",
 			crop: it.crop || "",
-			shot: `${SET}/${it.theme}-${it.scene}.jpg`,
+			shot: it.shot,
 		});
 	}
 	const G = [...gi.values()];
@@ -865,7 +844,7 @@ document.querySelectorAll('#f input').forEach(x=>x.onchange=f);f();</script></bo
 	// 整屏 jpg 由截图缩到 1600 宽; 视口尺寸取普查记录的 size, 旧普查没有时按状态栏底边估算视口高(宽高比同 jpg 1.6)
 	const viewOf = g => {
 		const r = readJson(
-			path.join(out, SET, "census", `${g.theme}-${g.shot.slice(-5, -4)}.json`)
+			path.join(out, path.dirname(g.shot), "census", path.basename(g.shot, ".jpg") + ".json")
 		);
 		if (r?.size) return r.size;
 		const hb = Math.max(
@@ -932,86 +911,205 @@ const MIME = {
 	".json": "application/json",
 	".html": "text/html; charset=utf-8",
 };
-const readBody = req =>
-	new Promise(res => {
-		let b = "";
-		req.on("data", d => {
-			b += d;
-		});
-		req.on("end", () => res(JSON.parse(b)));
-	});
-http.createServer(async (req, res) => {
-	const url = decodeURIComponent(req.url.split("?")[0]);
-	const json = o => {
-		res.writeHead(200, { "content-type": "application/json" });
-		res.end(JSON.stringify(o));
-	};
-	if (url === "/") {
-		res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-		return res.end(PAGE);
-	}
-	if (url === "/keys") {
-		res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-		return res.end(KEYS_PAGE);
-	}
-	if (url === "/data.json") return json(data());
-	if (url === "/keys.json") {
-		return json(
-			keysData({
-				registry: readJson(path.join(REPO, "assets/vscode/color-registry.json")).colors,
-				originals: Object.fromEntries(
-					allThemes.map(t => [
-						t.file,
-						readJson(path.join(REPO, "assets/source", `${t.file}.json`)),
-					])
-				),
-				fulls: Object.fromEntries(allThemes.map(t => [t.file, themeJson(t.file)])),
-				saved: readJson(path.join(out, "key-levels.json")),
-				effective: Object.fromEntries(
-					allThemes.map(t => [
-						t.file,
-						readJson(path.join(out, SET, "census", `${t.file}-vars.json`)),
-					])
-				),
-				defaults: readJson(path.join(out, "analysis", "vscode-defaults.json")) || {},
-				docs: readJson(path.join(REPO, "assets/vscode/color-docs.json"))?.colors || {},
+const isRecord = value => !!value && typeof value === "object" && !Array.isArray(value);
+const hasFields = (value, names, valid) =>
+	isRecord(value) && names.every(name => valid(value[name]));
+const valuesAre = (value, valid) => isRecord(value) && Object.values(value).every(valid);
+const finite = value => Number.isFinite(value) && value >= 0;
+const optionalNumber = value => value === null || finite(value);
+const text = value => typeof value === "string" && value.length > 0;
+const isKeyLevel = value => KEY_LEVEL_OPTIONS.includes(value);
+const labelValue = value => ["low", "ok", "high"].includes(value);
+const LEVEL_FIELDS = ["pct", "lo", "hi", "abs"];
+const RELATION_GROUPS = ["inGroup", "cross"];
+const validSep = values =>
+	hasFields(values, RELATION_GROUPS, group => valuesAre(group, optionalNumber));
+
+function validThresholds(j) {
+	return (
+		isRecord(j) &&
+		j.rule === "v2" &&
+		["ref", "all"].includes(j.recBase) &&
+		Array.isArray(j.ref) &&
+		j.ref.every(name => allThemes.some(theme => theme.file === name)) &&
+		isRecord(j.metric) &&
+		text(j.metric.relative) &&
+		valuesAre(j.metric.absolute, text) &&
+		hasFields(
+			j.levels,
+			KEY_LEVELS,
+			level => hasFields(level, LEVEL_FIELDS, finite) && optionalNumber(level.mixLo)
+		) &&
+		isRecord(j.recommended) &&
+		hasFields(j.recommended.lv, KEY_LEVELS, level => hasFields(level, LEVEL_FIELDS, finite)) &&
+		hasFields(j.recommended, RELATION_GROUPS, group =>
+			valuesAre(
+				group,
+				value =>
+					value === null ||
+					(isRecord(value) && finite(value.min) && Number.isFinite(value.med))
+			)
+		) &&
+		validSep(j.sep) &&
+		valuesAre(j.overrides, level => KEY_LEVELS.includes(level)) &&
+		Array.isArray(j.rules) &&
+		j.rules.every(
+			rule =>
+				isRecord(rule) &&
+				text(rule.a) &&
+				text(rule.b) &&
+				finite(rule.min) &&
+				finite(rule.max) &&
+				rule.min <= rule.max &&
+				typeof rule.why === "string"
+		) &&
+		valuesAre(
+			j.labels,
+			label =>
+				isRecord(label) &&
+				labelValue(label.label) &&
+				(label.level === null || KEY_LEVELS.includes(label.level)) &&
+				(label.key === undefined || typeof label.key === "string") &&
+				["rd", "apca", "de"].every(
+					field => label[field] === undefined || optionalNumber(label[field])
+				)
+		)
+	);
+}
+
+function keysPayload(index = indexOf()) {
+	return keysData({
+		registry: readJson(path.join(REPO, "assets/vscode/color-registry.json")).colors,
+		originals: Object.fromEntries(
+			allThemes.map(t => [
+				t.file,
+				readJson(path.join(REPO, "assets/source", `${t.file}.json`)),
+			])
+		),
+		fulls: Object.fromEntries(allThemes.map(t => [t.file, themeJson(t.file, index)])),
+		saved: readJson(path.join(out, "key-levels.json")),
+		effective: Object.fromEntries(
+			allThemes.map(t => {
+				const root = index.root(t.file);
+				return [
+					t.file,
+					root === null
+						? null
+						: readJson(path.join(out, root, SET, "census", `${t.file}-vars.json`)),
+				];
 			})
+		),
+		defaults: readJson(path.join(out, "analysis", "vscode-defaults.json")) || {},
+		docs: readJson(path.join(REPO, "assets/vscode/color-docs.json"))?.colors || {},
+	});
+}
+
+function saveRevision(name, record, previous) {
+	if (previous) {
+		const stampId = stamp("+%Y%m%d_%H%M%S");
+		writeJsonAtomic(
+			path.join(out, `${name}-${stampId}-${randomUUID().slice(0, 8)}.json`),
+			previous
 		);
 	}
-	if (req.method === "POST" && url === "/glare-labels") {
-		const j = await readBody(req),
-			f = path.join(out, "glare-labels.json"),
-			labels = readJson(f) || {};
-		for (const id of j.ids || [j.id]) labels[id] = j.v;
-		fs.writeFileSync(f, JSON.stringify(labels, null, 1));
-		return json({ ok: true });
+	writeJsonAtomic(path.join(out, `${name}.json`), record);
+}
+
+const root = fs.realpathSync(out);
+const json = (res, status, value) =>
+	res
+		.writeHead(status, { "content-type": "application/json; charset=utf-8" })
+		.end(JSON.stringify(value));
+
+async function route(req, res) {
+	let url;
+	try {
+		url = decodeURIComponent(req.url.split("?")[0]);
+	} catch {
+		throw new RequestError(400, "请求路径格式无效");
 	}
-	if (req.method === "POST" && (url === "/submit" || url === "/keys-submit")) {
-		const j = await readBody(req);
-		const at = stamp("+%Y-%m-%d %H:%M:%S"),
-			ts = stamp("+%Y%m%d_%H%M%S");
-		if (url === "/keys-submit") {
-			const doc = JSON.stringify({ at, overrides: j.overrides, levels: j.levels }, null, 1);
-			fs.writeFileSync(path.join(out, "key-levels.json"), doc);
-			fs.writeFileSync(path.join(out, `key-levels-${ts}.json`), doc);
-			console.log(`收到键分层复核 ${at}: 改动 ${Object.keys(j.overrides).length} 个`);
-		} else {
-			const { labels, ...conf } = j;
-			const doc = JSON.stringify({ at, ...conf }, null, 1);
-			fs.writeFileSync(path.join(out, "thresholds.json"), doc);
-			fs.writeFileSync(path.join(out, `thresholds-${ts}.json`), doc);
-			fs.writeFileSync(path.join(out, "labels.json"), JSON.stringify(labels, null, 1));
-			console.log(`收到门槛提交 ${at}: ${Object.keys(labels).length} 条标注`);
+	if (req.method === "POST") {
+		if (!["/submit", "/keys-submit", "/glare-labels"].includes(url))
+			throw new RequestError(404, "未找到该入口");
+		const j = await readJsonBody(req, 2 * 1024 * 1024);
+		if (url === "/glare-labels") {
+			const ids = j?.ids ?? [j?.id];
+			if (
+				!Array.isArray(ids) ||
+				!ids.length ||
+				!ids.every(text) ||
+				!["刺眼", "还行"].includes(j?.v)
+			) {
+				throw new RequestError(400, "刺眼标注格式无效");
+			}
+			const file = path.join(out, "glare-labels.json");
+			const labels = { ...readJson(file), ...Object.fromEntries(ids.map(id => [id, j.v])) };
+			writeJsonAtomic(file, labels);
+			return json(res, 200, { ok: true });
 		}
-		return json({ ok: true, at });
+		const at = stamp("+%Y-%m-%d %H:%M:%S");
+		if (url === "/keys-submit") {
+			if (!valuesAre(j?.overrides, isKeyLevel) || !valuesAre(j?.levels, isKeyLevel)) {
+				throw new RequestError(400, "颜色键归类格式无效");
+			}
+			const data = keysPayload();
+			const inferred = Object.fromEntries(data.keys.map(k => [k.key, k.group + k.level]));
+			if (
+				Object.keys(j.overrides).some(k => !Object.hasOwn(inferred, k)) ||
+				Object.keys(j.levels).length !== data.keys.length ||
+				data.keys.some(({ key }) => j.levels[key] !== (j.overrides[key] ?? inferred[key]))
+			) {
+				throw new RequestError(400, "颜色键归类与当前颜色键清单不一致");
+			}
+			const saved = { at, overrides: j.overrides, levels: j.levels };
+			saveRevision("key-levels", saved, data.saved);
+			return json(res, 200, { ok: true, at, saved });
+		}
+		if (!validThresholds(j)) throw new RequestError(400, "标定记录字段不完整或格式无效");
+		const previous = thresholds();
+		const labels = previous?.labels ?? readJson(path.join(out, "labels.json")) ?? {};
+		saveRevision("thresholds", { ...j, at }, previous && { ...previous, labels });
+		return json(res, 200, { ok: true, at });
 	}
-	const f = path.resolve(out, "." + url);
-	if (!f.startsWith(out) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) {
-		res.statusCode = 404;
-		return res.end();
+	if (req.method !== "GET" && req.method !== "HEAD")
+		throw new RequestError(405, "不支持此请求方法");
+	if (url === "/" || url === "/keys") {
+		return res
+			.writeHead(200, { "content-type": "text/html; charset=utf-8" })
+			.end(url === "/" ? PAGE : KEYS_PAGE);
 	}
-	res.writeHead(200, { "content-type": MIME[path.extname(f)] || "application/octet-stream" });
-	fs.createReadStream(f).pipe(res);
+	if (url === "/data.json") return json(res, 200, data());
+	if (url === "/keys.json") return json(res, 200, keysPayload());
+
+	let file;
+	try {
+		file = fs.realpathSync(path.resolve(root, "." + url));
+		const relative = path.relative(root, file);
+		if (
+			!relative ||
+			relative === ".." ||
+			relative.startsWith(".." + path.sep) ||
+			path.isAbsolute(relative) ||
+			!fs.statSync(file).isFile()
+		)
+			throw new RequestError(404, "文件不存在");
+	} catch (error) {
+		if (["ENOENT", "ENOTDIR", "ELOOP"].includes(error.code))
+			throw new RequestError(404, "文件不存在");
+		throw error;
+	}
+	res.writeHead(200, { "content-type": MIME[path.extname(file)] || "application/octet-stream" });
+	if (req.method === "HEAD") return res.end();
+	await pipeline(fs.createReadStream(file), res);
+}
+
+http.createServer({ requestTimeout: 15000, headersTimeout: 5000 }, (req, res) => {
+	void route(req, res).catch(error => {
+		if (res.headersSent || res.destroyed) return res.destroy();
+		if (error instanceof RequestError) return json(res, error.status, { error: error.message });
+		console.error("标定请求失败", error.message);
+		return json(res, 500, { error: "处理标定请求失败" });
+	});
 }).listen(port, "127.0.0.1", () => console.log(`门槛标定台: http://127.0.0.1:${port}/`));
 
 const PAGE = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>门槛标定台</title>
@@ -1088,8 +1186,7 @@ const trim = (v) => { const s = [...v].sort((a, b) => a - b); return s.length > 
 const comp = (v) => { const t = trim(v); return t.length ? (med(t) + mean(t)) / 2 : NaN; };
 const r1 = (x) => Math.round(x * 10) / 10;
 // 主题 x 级 x 色对 去重(跨场景)
-function pairs() {
-  const f = document.getElementById('fTheme').value;
+function pairs(f = document.getElementById('fTheme').value) {
   const th = Object.fromEntries(D.themes.map((t) => [t.file, t]));
   const seen = new Map();
   for (const it of D.items) {
@@ -1115,7 +1212,7 @@ function cells(P) {
 const SEP_FLOOR = 5;
 const sepRec = (d) => (d.length ? { min: r1(Math.max(SEP_FLOOR, q(trim(d), 0.25))), med: r1(med(trim(d))) } : null);
 function recommend() {
-  const P = pairs(), M = cells(P), R = { lv: {}, inGroup: {}, cross: {} };
+  const P = pairs(''), M = cells(P), R = { lv: {}, inGroup: {}, cross: {} };
   const base = (st.recBase || 'ref') === 'ref' ? D.themes.filter((t) => isRef(t.file)) : D.themes;
   for (const k of LEVELS) {
     const inst = P.filter((x) => lvOf(x) === k), bi = inst.filter((x) => base.some((t) => t.file === x.theme));
@@ -1426,13 +1523,13 @@ document.addEventListener('pointerup', () => {
 document.getElementById('zoom').onclick = () => { document.getElementById('zoom').style.display = 'none'; };
 addEventListener('keydown', (e) => { if (e.key === 'Escape') document.getElementById('zoom').style.display = 'none'; });
 document.getElementById('submit').onclick = async () => {
-  const P = pairs();
+  const P = pairs('');
   const labels = Object.fromEntries(Object.entries(st.labels).map(([id, v]) => { const it = P.find((x) => x.id === id) || D.items.find((x) => x.id === id); return [id, { label: v, level: it ? lvOf(it) : null, key: it?.key, rd: it?.rd, apca: it?.apca, de: it?.de }]; }));
   const sep = { inGroup: Object.fromEntries(Object.keys(REC.inGroup).map((k) => [k, sepCfg(k, 'inGroup')])), cross: Object.fromEntries(Object.keys(REC.cross).map((k) => [k, sepCfg(k, 'cross')])) };
   const body = { metric: { relative: 'OKLab 明度差 / 本主题正文明度差 x 100', absolute: { 内容: 'APCA Lc', 暗化强: 'APCA Lc', 暗化中: 'APCA Lc', 暗化弱: 'OKLab ΔE x 100', 线条: 'OKLab ΔE x 100', 底色: 'OKLab ΔE x 100' } },
     levels: Object.fromEntries(LEVELS.map((k) => [k, { ...lvCfg(k), mixLo: mixLo(k) }])), recommended: REC, sep, rule: 'v2', ref: st.ref || REF0, recBase: st.recBase || 'ref', overrides: st.over, rules: st.rules || D.saved?.rules || RULES0, labels };
-  const res = await fetch('/submit', { method: 'POST', body: JSON.stringify(body) }).then((x) => x.json()).catch(() => null);
-  document.getElementById('msg').textContent = res?.ok ? '已提交 ' + res.at : '提交失败(服务没开?)';
+  const res = await fetch('/submit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then((x) => x.json()).catch(() => null);
+  document.getElementById('msg').textContent = res?.ok ? '已提交 ' + res.at : res?.error || '提交失败(服务没开?)';
 };
 document.getElementById('exSame').checked = st.exSame !== false;
 document.getElementById('recBase').value = st.recBase || 'ref';

@@ -23,41 +23,29 @@ def literal(v) -> str | None:
     return v if isinstance(v, str) and LITERAL.fullmatch(v) else None
 
 
-def hardcoded(src: str) -> dict:
-    """workbench 内注册的键 -> {dark, light} 硬编码默认值; 解析失败的项记 None(与 color-docs.json 里的 '?' 对应)."""
-    ctx, calls = kd.scan(src, [])
-    out = {}
-    for key, args, _, _ in calls:
-        if key is None or key in out:
-            continue
-        out[key] = {}
-        for mode in ('dark', 'light'):
-            try:
-                v = kd.render_default(ctx, args[1], mode) if len(args) > 1 else None
-            except kd.RENDER_ERRORS:
-                v = None
-            out[key][mode] = None if OPACITY.search(key) else literal(v)
-    return out
-
-
 def build(res: str, src: str, version: str) -> dict | str:
     """res / src 同 extract_key_docs.build. 返回 color-registry.json 的内容; 安装包形态不认识时返回原因, 不写文件."""
-    # 前面要有标识符边界: 压缩后注册函数名很短(如 ae), 不加边界会把 Qae( / Iae( 这类同尾的其他调用当成颜色注册
-    register = re.search(r'(?<![\w$.])([\w$]+)\("editor\.background",\{', src).group(1)
-    hard = hardcoded(src)
-    # 默认值的四种写法: null, {dark, light, ...}, "#RRGGBB" 字面量, 变量或 Color.fromHex(...) 表达式; 这里只用来定位键与尾部参数
-    pat = re.compile(r'(?<![\w$.])' + re.escape(register) + r'\("([A-Za-z][\w.\-]*)",(null|\{[^{}]*\}|"[^"]*"|[\w$.]+(?:\([^()]*\))?(?:\.[\w$]+\([^()]*\))*)')
-    # registerColor(id, defaults, description, needsTransparency = false, deprecationMessage)
-    tail = re.compile(r'\s*,\s*(?:[\w$.]+\([^()]*\)|"[^"]*"|[\w$.]+)\s*(?:,\s*(!0|!1|true|false|void 0))?\s*(?:,\s*([\w$.]+\([^()]*\)|"[^"]*"))?\s*\)')
+    try:
+        ctx, calls = kd.scan(src, [])
+    except kd.ParseError as ex:
+        return str(ex)
     colors = {}
-    for m in pat.finditer(src):
-        key = m.group(1)
-        if key in colors:
+    for key, args, error, pos in calls:
+        if args is None:
+            return f'位置 {pos} 的颜色注册调用无法识别: {error}'
+        if key is None or key in colors:
             continue
-        entry = {mode: hard.get(key, {}).get(mode) for mode in ('dark', 'light')}
-        t = tail.match(src, m.end())
-        entry['transparent'] = bool(t and t.group(1) in ('!0', 'true'))
-        entry['deprecated'] = bool(t and t.group(2))
+        if not 3 <= len(args) <= 5 or (len(args) > 3 and args[3][0] not in ('bool', 'null')):
+            return f'颜色键 {key} 的注册参数无法识别'
+        entry = {}
+        for mode in ('dark', 'light'):
+            try:
+                v = kd.render_default(ctx, args[1], mode)
+            except kd.RENDER_ERRORS:
+                v = None
+            entry[mode] = None if OPACITY.search(key) else literal(v)
+        entry['transparent'] = len(args) > 3 and args[3] == ('bool', True)
+        entry['deprecated'] = len(args) > 4 and args[4][0] != 'null'
         colors[key] = entry
     # 终端 16 色先写进 {"terminal.ansiBlack": {index, defaults: {light, dark, ...}}} 映射表, 再循环注册
     for m in re.finditer(r'"(terminal\.ansi\w+)":\{index:\d+,defaults:\{([^{}]*)\}\}', src):

@@ -8,13 +8,21 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 # 原主题(含 design.py 生成的浅色设计)
 SOURCES = os.path.join(ROOT, 'assets', 'source')
 _HEX = re.compile(r'#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})')
+_STRING = r'"(?:[^"\\]|\\.)*"'
+_COMMENT = re.compile(rf'({_STRING})|//[^\r\n]*|/\*[\s\S]*?\*/')
+_TRAILING_COMMA = re.compile(rf'({_STRING})|,(?=\s*[}}\]])')
+
+
+def loads(text: str) -> dict:
+    """读 JSONC, 保留字符串内容以及错误位置."""
+    text = _COMMENT.sub(lambda m: m[1] or re.sub(r'[^\r\n]', ' ', m[0]), text)
+    return json.loads(_TRAILING_COMMA.sub(lambda m: m[1] or ' ', text))
 
 
 def load(path: str) -> dict:
-    """读 VS Code 主题 JSON: 允许整行 // 注释与尾逗号(JSONC)."""
-    s = open(path, encoding='utf-8').read()
-    s = re.sub(r'^\s*//.*$', '', s, flags=re.M)
-    return json.loads(re.sub(r',(\s*[}\]])', r'\1', s))
+    """读 VS Code 主题 JSONC."""
+    with open(path, encoding='utf-8') as f:
+        return loads(f.read())
 
 
 def norm_hex(v) -> str | None:
@@ -31,3 +39,11 @@ def parse(v) -> tuple[Rgb, str] | None:
         return None
     n = norm_hex({'white': '#FFFFFF', 'black': '#000000'}.get(v.lower(), v))
     return (h(n[1:7]), n[7:9]) if n else None
+
+
+def parse_alpha(v) -> tuple[Rgb, float] | None:
+    parsed = parse(v)
+    if parsed is None:
+        return None
+    rgb, alpha = parsed
+    return rgb, int(alpha, 16) / 255 if alpha else 1.0

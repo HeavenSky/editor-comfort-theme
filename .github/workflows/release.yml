@@ -1,7 +1,7 @@
 name: Release
 
 # 打 v* 标签即发布: 等同一提交在 main 上的 CI 通过 -> 打包 vsix -> 创建 GitHub Release 并附带 vsix -> 发布到两个市场.
-# 手动触发用于补发某个已存在的版本(不重新打标签).
+# 手动补发使用已有标签和该 GitHub Release 附带的 VSIX.
 #
 # 本文件里不出现仓库名与任何插件专属的校验逻辑: 版本, 包名与产物路径全部从 package.json
 # 推导, 校验全部在 ci.yml. 因此改插件不需要改工作流.
@@ -20,39 +20,73 @@ on:
 permissions:
     contents: read
 
+concurrency:
+    group: release-${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
+
 jobs:
     release:
         runs-on: ubuntu-latest
+        timeout-minutes: 25
         permissions:
             actions: read # 查询 CI 结果
             contents: write
         outputs:
+            commit: ${{ steps.commit.outputs.sha }}
             version: ${{ steps.version.outputs.version }}
             vsix: ${{ steps.version.outputs.vsix }}
             vsix_name: ${{ steps.version.outputs.vsix_name }}
             has_vsce_pat: ${{ steps.secrets.outputs.has_vsce_pat }}
             has_ovsx_pat: ${{ steps.secrets.outputs.has_ovsx_pat }}
         steps:
+            - name: Resolve version tag
+              id: tag
+              env:
+                  INPUT_VERSION: ${{ inputs.version }}
+              run: |
+                  if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+                    tag="v$INPUT_VERSION"
+                  else
+                    tag="$GITHUB_REF_NAME"
+                  fi
+                  if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
+                    echo "::error::版本标签格式无效"
+                    exit 1
+                  fi
+                  echo "name=$tag" >> "$GITHUB_OUTPUT"
+
             - uses: actions/checkout@v7
+              with:
+                  ref: refs/tags/${{ steps.tag.outputs.name }}
+                  persist-credentials: false
+
+            - name: Pin tagged commit
+              id: commit
+              run: |
+                  sha="$(git rev-parse --verify 'HEAD^{commit}')"
+                  if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$sha" != "$(git rev-parse --verify "$GITHUB_SHA^{commit}")" ]; then
+                    echo "::error::版本标签已偏离触发发布的提交"
+                    exit 1
+                  fi
+                  echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
             # 不重复跑校验: 等待同一提交在 main 上的 CI 结束, 通过才发布. 标签所在提交没推到 main 时查不到 CI, 5 分钟后失败.
             - name: Wait for CI
               env:
                   GH_TOKEN: ${{ github.token }}
+                  TAG_SHA: ${{ steps.commit.outputs.sha }}
               run: |
                   started=$SECONDS
                   while :; do
-                    state="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=1" \
+                    state="$(timeout 30s gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$TAG_SHA&branch=main&event=push&per_page=1" \
                       --jq '.workflow_runs[0] | if . == null then "missing" else "\(.status)/\(.conclusion // "")" end')"
                     case "$state" in
                       completed/success) echo "CI 已通过"; exit 0 ;;
                       completed/*) echo "::error::CI 未通过($state), 不发布; CI 被后续推送取消时在 Actions 页重跑它, 再重跑本工作流"; exit 1 ;;
-                      missing)
-                        if [ $((SECONDS - started)) -gt 300 ]; then
-                          echo "::error::提交 $GITHUB_SHA 没有 CI 运行记录, 先把它推送到 main"
-                          exit 1
-                        fi ;;
                     esac
+                    if [ $((SECONDS - started)) -ge 300 ]; then
+                      echo "::error::标签提交 $TAG_SHA 在 main 上的 CI 未于时限内通过($state)"
+                      exit 1
+                    fi
                     echo "CI 状态: $state, 30 秒后重试"
                     sleep 30
                   done
@@ -64,32 +98,17 @@ jobs:
                   node-version-file: .nvmrc
                   cache: npm
 
-            # 必须是 ci 而不是 install: 前者要求 lockfile 存在且与 package.json 一致, 否则报错退出,
-            # 不会像 install 那样按 semver range 重新解析. 打标签即发布到市场, 依赖版本一旦浮动,
-            # 发出去的 vsix 就不是本地验证过的那一份; lockfile 的 integrity 同时是抵御镜像投毒的
-            # 唯一凭据. 所以 package-lock.json 必须入库 —— .gitignore 末尾专门有一行把它取消忽略.
-            - name: Install dependencies
-              run: npm ci
-
             # 标签与 package.json 版本必须一致, 否则产物名与 Release 名会错位.
             # 产物路径与名字都从 package.json 推导, 避免仓库名在工作流里再写一遍.
             #
-            # ${{ }} 一律先落到 env 再在脚本里引用. 直接插值等于把表达式的值拼进 shell 源码,
-            # 值里含引号或 $( ) 时会被当成命令执行 —— workflow_dispatch 的 inputs 是外部可填的,
-            # 这是本文件里唯一一处真正的注入面.
             - name: Resolve and verify version
               id: version
               env:
-                  EVENT_NAME: ${{ github.event_name }}
-                  INPUT_VERSION: ${{ github.event.inputs.version }}
+                  TAG: ${{ steps.tag.outputs.name }}
               run: |
                   pkg_version="$(node -p "require('./package.json').version")"
                   pkg_name="$(node -p "require('./package.json').name")"
-                  if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
-                    input_version="$INPUT_VERSION"
-                  else
-                    input_version="${GITHUB_REF_NAME#v}"
-                  fi
+                  input_version="${TAG#v}"
                   if [ "$pkg_version" != "$input_version" ]; then
                     echo "::error::版本不一致: package.json=$pkg_version, 触发版本=$input_version"
                     exit 1
@@ -98,12 +117,40 @@ jobs:
                   echo "vsix_name=$pkg_name-$pkg_version.vsix" >> "$GITHUB_OUTPUT"
                   echo "vsix=artifacts/$pkg_name-$pkg_version.vsix" >> "$GITHUB_OUTPUT"
 
+            - name: Check for the canonical Release asset
+              id: asset
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  TAG: ${{ steps.tag.outputs.name }}
+                  VSIX_NAME: ${{ steps.version.outputs.vsix_name }}
+              run: |
+                  if release="$(timeout 30s gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" 2>&1)"; then
+                    found="$(jq -r --arg name "$VSIX_NAME" '[.assets[] | select(.name == $name and .state == "uploaded")] | length' <<< "$release")"
+                    if [ "$found" = 1 ]; then
+                      echo "exists=true" >> "$GITHUB_OUTPUT"
+                      exit 0
+                    fi
+                  elif [[ "$release" != *"(HTTP 404)"* ]]; then
+                    echo "::error::无法检查标签 $TAG 的 GitHub Release"
+                    exit 1
+                  fi
+                  if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+                    echo "::error::标签 $TAG 缺少已发布的 $VSIX_NAME，无法补发"
+                    exit 1
+                  fi
+
+            - name: Install dependencies
+              if: steps.asset.outputs.exists != 'true'
+              run: npm ci
+
             # package 脚本内部触发 vscode:prepublish 做生产构建, 并按允许清单断言 VSIX 内容.
             - name: Package extension
+              if: steps.asset.outputs.exists != 'true'
               run: npm run package
 
             # 取 CHANGELOG 中与本版本对应的小节作为 Release 说明; 缺失时只告警, 不阻断发布.
             - name: Extract release notes
+              if: steps.asset.outputs.exists != 'true'
               env:
                   VERSION: ${{ steps.version.outputs.version }}
               run: |
@@ -122,12 +169,33 @@ jobs:
             # 注: GitHub Actions 的 uses 只认分支, tag 或 commit SHA, 没有 @latest 这种写法;
             # 浮动大版本 tag 就是这里能用到的"最新".
             - name: Create GitHub Release
+              if: steps.asset.outputs.exists != 'true'
               uses: softprops/action-gh-release@v3
               with:
                   name: v${{ steps.version.outputs.version }}
                   tag_name: v${{ steps.version.outputs.version }}
                   body_path: RELEASE_NOTES.md
                   files: ${{ steps.version.outputs.vsix }}
+                  overwrite_files: false
+                  fail_on_unmatched_files: true
+
+            - name: Download and verify the released VSIX
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  TAG: ${{ steps.tag.outputs.name }}
+                  VSIX: ${{ steps.version.outputs.vsix }}
+                  VSIX_NAME: ${{ steps.version.outputs.vsix_name }}
+              run: |
+                  set -o pipefail
+                  mkdir -p "$(dirname "$VSIX")"
+                  timeout 90s gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+                    --pattern "$VSIX_NAME" --output "$VSIX" --clobber
+                  unzip -p "$VSIX" extension/package.json | node -e '
+                    const expected = require("./package.json");
+                    const actual = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+                    for (const key of ["publisher", "name", "version"]) {
+                      if (actual[key] !== expected[key]) throw new Error("VSIX 清单与标签提交不一致: " + key);
+                    }'
 
             - uses: actions/upload-artifact@v7
               with:
@@ -153,6 +221,9 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v7
+              with:
+                  ref: ${{ needs.release.outputs.commit }}
+                  persist-credentials: false
 
             - uses: actions/setup-node@v7
               with:
@@ -196,6 +267,9 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v7
+              with:
+                  ref: ${{ needs.release.outputs.commit }}
+                  persist-credentials: false
 
             - uses: actions/setup-node@v7
               with:

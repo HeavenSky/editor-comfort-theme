@@ -10,6 +10,7 @@
 import json, math, os, re
 
 from colorlib import Rgb, blend, cr, from_oklch, h, hx, lum, oklch
+from themefile import parse_alpha as parse
 
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'assets', 'levels.json')
 _DOC = None
@@ -20,15 +21,6 @@ def doc() -> dict:
     if _DOC is None:
         _DOC = json.load(open(PATH, encoding='utf-8'))
     return _DOC
-
-
-def parse(v) -> tuple[Rgb, float] | None:
-    if not isinstance(v, str):
-        return None
-    m = re.fullmatch(r'#([0-9A-Fa-f]{6})([0-9A-Fa-f]{2})?', v)
-    if not m:
-        return None
-    return h(m.group(1)), int(m.group(2), 16) / 255 if m.group(2) else 1.0
 
 
 def apca(txt: Rgb, bg: Rgb) -> float:
@@ -153,7 +145,7 @@ def resolve(colors: dict, key: str, dark: bool, _depth: int = 0) -> tuple[Rgb, f
                 return (_q(tuple(x + (y - x) * f for x, y in zip(rgb, b[0]))), a + (b[1] - a) * f) if b else None
             return None
         if n.startswith('#'):
-            return parse(n[:9] if len(n) >= 7 else '#' + ''.join(ch * 2 for ch in n[1:4]))
+            return parse(n)
         return resolve(colors, n, dark, _depth + 1)
 
     try:

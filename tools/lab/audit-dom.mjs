@@ -5,12 +5,13 @@
 // 输出: <dir>/audit/<name>.json 与每个问题一张局部截图 <dir>/audit/<name>-<序号>.png(问题位置加虚线框)
 import fs from "node:fs";
 import path from "node:path";
+import { revisionCssVar } from "../shoot/theme-state.mjs";
 
 const MAX_ITEMS = 60;
 const PAD = 28;
 
 // 页面内执行: 只能用浏览器 API, 不能引用外层变量
-function inspect() {
+function inspect(revision) {
 	const parse = s => {
 		const m = s && s.match(/rgba?\(([\d.]+),\s*([\d.]+),\s*([\d.]+)(?:,\s*([\d.]+))?\)/);
 		return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null;
@@ -95,6 +96,7 @@ function inspect() {
 	}
 	for (let i = 0; i < wb.style.length; i++)
 		if (wb.style[i].startsWith("--vscode-")) varVal[wb.style[i]] = 1;
+	delete varVal[revision];
 	const byValue = {};
 	for (const v of Object.keys(varVal)) {
 		const k = norm(wst.getPropertyValue(v));
@@ -603,7 +605,7 @@ function inspect() {
 export async function audit(page, { dir, name, log }) {
 	const out = path.join(dir, "audit");
 	fs.mkdirSync(out, { recursive: true });
-	const res = await page.evaluate(inspect);
+	const res = await page.evaluate(inspect, revisionCssVar);
 	const items = res.items.slice(0, MAX_ITEMS);
 	const [W, H] = res.size;
 	for (const [i, it] of items.entries()) {

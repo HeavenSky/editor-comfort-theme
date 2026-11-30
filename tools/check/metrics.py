@@ -20,6 +20,7 @@ from schema import HEX, problems as schema_problems
 from coverage import missing as coverage_missing
 from gen_vscode import REGISTRY as REGISTRY_PATH, is_comment_rule
 from steps import on
+from themefile import load, parse_alpha
 import levels
 
 # VS Code 注册表里默认值硬编码的键; 主题不定义它们时界面落到与主题无关的颜色, 受检主题必须全部覆盖
@@ -72,17 +73,12 @@ def from_terminal(path: str) -> dict:
 
 
 def _parse(v: str, under: Rgb) -> Rgb:
-    v = v.lstrip('#')
-    if len(v) in (3, 4):
-        v = ''.join(ch * 2 for ch in v)
-    c = h(v[:6])
-    return blend(c, under, int(v[6:8], 16) / 255) if len(v) == 8 else c
+    c, a = parse_alpha(v)
+    return blend(c, under, a) if a < 1 else c
 
 
 def from_vscode(path: str) -> dict:
-    s = open(path, encoding='utf-8').read()
-    s = re.sub(r'^\s*//.*$', '', s, flags=re.M)
-    t = json.loads(s)
+    t = load(path)
     # 按 VS Code 的实际读法: 未注册, 已废弃或格式不合法的颜色键不生效, 不参与计算; 违反 schema 之处另行计入门禁
     schema = schema_problems(t) if REGISTRY else []
     c = {k: v for k, v in t['colors'].items()
@@ -133,8 +129,8 @@ def from_vscode(path: str) -> dict:
         if 'terminal.inactiveSelectionBackground' in c:
             sel_in = col('terminal.inactiveSelectionBackground', tbg)
         elif raw:
-            v = raw.lstrip('#')
-            sel_in = blend(h(v[:6]), tbg, (int(v[6:8], 16) / 255 if len(v) == 8 else 1.0) * 0.5)
+            rgb, alpha = parse_alpha(raw)
+            sel_in = blend(rgb, tbg, alpha * 0.5)
         else:
             sel_in = None
         out.update(term_accent=st['accent'], badge=st['badge'], chroma=st['chroma'] + out['syn_chroma'],
@@ -152,9 +148,9 @@ FLAT_SHARE, HUE_SHIFT_WARN, SAT_KEEP_WARN = 0.40, 15, 0.60
 def fidelity(name: str, path: str) -> list[str]:
     """本仓库主题: 主要语法角色 结果色 vs 原主题色 的色相偏移与饱和度保留比例, 越过警告线的列出."""
     import math, pool
-    from gen_vscode import load, source_fg
-    from themes import build
-    t = next((x for x in build() if x['name'] == name), None)
+    from gen_vscode import source_fg
+    from themes import manifest
+    t = next((x for x in manifest() if x['name'] == name), None)
     if t is None:
         return []
     src, cur = load(os.path.join(pool.SOURCES, t['source'])), load(path)
@@ -201,7 +197,7 @@ def level_gate(f: str) -> list[str]:
     """分层门禁: 界面颜色在主要底色上不低于 assets/levels.json 的修复下限 / 绝对下限(口径同调色步骤 level_floor)."""
     if not f.endswith('.json') or not on('level_floor'):
         return []
-    colors = json.load(open(f, encoding='utf-8')).get('colors') or {}
+    colors = load(f).get('colors') or {}
     fg, bg = levels.parse(colors.get('editor.foreground')), levels.parse(colors.get('editor.background'))
     if not fg or not bg:
         return []

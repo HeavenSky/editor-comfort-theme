@@ -65,7 +65,10 @@ if { exec 3<>/dev/tty; } 2>/dev/null; then
   bg=$(q 11)
   if [ -n "$bg" ] && [ "$action" = new ]; then
     fg=$(q 10)
-    for i in {0..15}; do pal[$i]=$(q "4;$i") || break; done
+    for i in {0..15}; do
+      color=$(q "4;$i") && [ -n "$color" ] || break
+      pal[$i]=$color
+    done
   fi
   restore
 fi

@@ -1,7 +1,7 @@
 // 调色开关对比: 按 全关 / 部分开(默认) / 全开 的 COMFORT_STEPS(见 tools/gen/steps.py)分别生成主题并截图, 输出一页静态 html 对比.
 // 每档截图存到 <输出目录>/<标签>_<档>/(如 new_close, new_part; 档: close 全关, part 部分开, open 全开), 标签区分改造前后的批次,
 // 页面会列出输出目录里全部 <标签>_<档> 目录供勾选. 各档主题生成到 <输出目录>/_themes/<标签>_<档>/(gen_vscode.py --out), 不改 themes/;
-// 截图交给 tools/shoot/shoot.mjs 一个任务拍完(场景 -> 档 -> 主题), 拍某档时该档主题临时装进 themes/, 任务结束还原.
+// 先补全中间主题. 截图由 tools/shoot/shoot.mjs 在临时扩展中按场景、档位、主题的顺序拍摄.
 // 先开 node tools/shoot/shoot.mjs --serve 常驻, 省掉每次启动 VS Code 与搭布局的时间.
 // 用法: node tools/shoot/compare-steps.mjs <输出目录> [--all | 主题名过滤...] [--tag new] [--sets close,part] [--html]
 //   过滤默认 one-dark one-light; --all: 全部主题; --tag: 本批标签(默认 new); --sets: 本批拍哪几档(默认 close,part);
@@ -45,6 +45,7 @@ const run = (cmd, args, env = {}) => {
 		env: { ...process.env, ...env },
 		encoding: "utf8",
 		stdio: ["ignore", "pipe", "inherit"],
+		timeout: 120000,
 	});
 	if (r.status !== 0) {
 		console.error(`${cmd} ${args.join(" ")} 失败`);
@@ -58,7 +59,9 @@ const runAsync = (cmd, args, env = {}) =>
 			cwd: REPO,
 			env: { ...process.env, ...env },
 			stdio: ["ignore", "ignore", "inherit"],
+			timeout: 120000,
 		});
+		p.on("error", rej);
 		p.on("exit", code =>
 			code === 0 ? res() : rej(new Error(`${cmd} ${args.join(" ")} 失败`))
 		);
@@ -67,6 +70,7 @@ const runAsync = (cmd, args, env = {}) =>
 fs.mkdirSync(out, { recursive: true });
 if (!htmlOnly) {
 	const dirs = sets.map(s => ({ s, key: `${tag}_${s}` }));
+	run("uv", ["run", "-q", "tools/gen/complete.py"]);
 	console.log("== 生成", dirs.map(d => d.key).join(", "));
 	await Promise.all(
 		dirs.map(({ s, key }) =>
@@ -101,6 +105,7 @@ if (!htmlOnly) {
 	const r = spawnSync("node", ["tools/shoot/shoot.mjs", "--job", job], {
 		cwd: REPO,
 		stdio: "inherit",
+		timeout: 20 * 60 * 1000,
 	});
 	if (r.status !== 0) process.exit(1);
 }

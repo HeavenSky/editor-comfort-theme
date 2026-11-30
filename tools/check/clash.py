@@ -22,7 +22,7 @@ from gen_vscode import load, source_fg
 # Markdown 专用角色(文档里挨着出现, 与代码角色不同屏); 两色 ΔE 低于 SEPARATE_DE 时肉眼难分
 MARKDOWN_ROLES = ['heading', 'link', 'raw', 'quote', 'bold', 'italic']
 SEPARATE_DE = 6.0
-from themes import build
+from themes import manifest
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 THEMES = os.path.join(ROOT, 'themes')
@@ -58,7 +58,7 @@ def apart(a: str, b: str) -> bool:
 def by_theme(only: list[str]) -> int:
     total = 0
     matched = 0
-    for t in build():
+    for t in manifest():
         if only and not any(o in t['name'] for o in only):
             continue
         matched += 1
@@ -129,30 +129,33 @@ def by_grammar(ext: str) -> int:
         return 2
     # 规则池的选择器 -> 角色(full-rule.json): 命中的规则按它落到角色上; 跟随外层的角色不在池里, 跳过
     sel_role = json.load(open(pool.FULL_RULE, encoding='utf-8'))['rules']
-    themes = {t['name']: (json.load(open(theme_file(t['name']), encoding='utf-8')), source_roles(t)) for t in build()}
+    themes = {
+        t['name']: (resolver(load(theme_file(t['name']))), source_roles(t))
+        for t in manifest()
+    }
     report = defaultdict(lambda: defaultdict(set))
     checked = 0
     for gname, scs in grammars.items():
-        for tname, (th, sr) in themes.items():
-            resolve = resolver(th)
-            colors = {}
+        for tname, (resolve, sr) in themes.items():
+            colors = defaultdict(set)
             for sc in scs:
                 b = resolve(sc)
                 role = b and sel_role.get(b[0])
-                if role:
-                    colors[role] = b[3]
+                if role and (rgb := pool._rgb(b[3])) is not None:
+                    colors[role].add(rgb)
                     checked += 1
             ks = sorted(colors)
             for i, a in enumerate(ks):
                 for b in ks[i + 1:]:
                     sa, sb = sr.get(a), sr.get(b)
-                    if apart(a, b) and sa and sb and de2000(h(colors[a][1:7]), h(colors[b][1:7])) < CLASH and de2000(sa, sb) >= APART:
+                    if (apart(a, b) and sa and sb and de2000(sa, sb) >= APART
+                            and any(de2000(ca, cb) < CLASH for ca in colors[a] for cb in colors[b])):
                         report[(a, b)][tname].add(gname)
     if not checked:
         print('没有任何 scope 解析到规则池里的角色; 检查规则池与选择器映射是否匹配')
         return 2
     print(f'{len(grammars)} 个语法文件; 调色带来的新撞色(角色对: 主题 x 涉及语法数):')
-    for (a, b), per in sorted(report.items(), key=lambda x: -sum(len(v) for v in x[1].values())):
+    for (a, b), per in sorted(report.items(), key=lambda x: (-sum(len(v) for v in x[1].values()), x[0])):
         print(f"  {a} ~ {b}: " + ', '.join(f'{t} {len(g)}' for t, g in sorted(per.items())))
     if not report:
         print('  无')

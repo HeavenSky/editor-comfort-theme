@@ -9,7 +9,7 @@ import json, os
 from colorlib import unwhite, blend, cr, fit, hx, oklch, sat, with_sat
 from comfort import term_spec
 from steps import on
-from themefile import SOURCES, parse
+from themefile import ROOT, SOURCES, parse, parse_alpha
 
 
 ANSI = ['Black', 'Red', 'Green', 'Yellow', 'Blue', 'Magenta', 'Cyan', 'White']
@@ -71,12 +71,12 @@ def adapt(name: str, label: str, source: str, dark: bool) -> dict:
         # 只在读不清时提到可读下限, 色相与饱和度不变
         fg = fit(fg, bg, lo=LEGIBLE + TERM_MARGIN)
     ansi = lambda n: parse(c[f'terminal.ansi{n}'])[0]
-    sel = c['editor.selectionBackground']
-    sel = blend(parse(sel)[0], bg, int(sel[7:9], 16) / 255 if len(sel) == 9 else 1)
+    sel_rgb, sel_alpha = parse_alpha(c['editor.selectionBackground'])
+    sel = blend(sel_rgb, bg, sel_alpha)
     # 终端自己的底色与文字色(可比编辑区深 / 浅一档), 以及原主题的终端选区: 不定义 terminal.selectionBackground 时 VS Code 回落到编辑区选区
     tbg, tfg = parse(c['terminal.background'])[0], parse(c['terminal.foreground'])[0]
-    tsel = c.get('terminal.selectionBackground') or c['editor.selectionBackground']
-    tsel = blend(parse(tsel)[0], tbg, int(tsel[7:9], 16) / 255 if len(tsel) == 9 else 1)
+    tsel_rgb, tsel_alpha = parse_alpha(c.get('terminal.selectionBackground') or c['editor.selectionBackground'])
+    tsel = blend(tsel_rgb, tbg, tsel_alpha)
     return dict(
         name=name, label=label, dark=dark, source=source, token_min=LEGIBLE, comment_cr=True,
         full=f'{name}-full.json', bg=bg, fg=fg, bold=fg, cursor=parse(c['editorCursor.foreground'])[0], sel=sel,
@@ -87,24 +87,17 @@ def adapt(name: str, label: str, source: str, dark: bool) -> dict:
                    dict(Black=ansi('Black'), BrightBlack=ansi('BrightBlack'), White=ansi('White'), BrightWhite=ansi('BrightWhite'))))
 
 
-def build() -> list[dict]:
-    T = []
+def manifest() -> list[dict]:
+    """从扩展清单读取主题元数据, 无需先生成补全主题."""
+    with open(os.path.join(ROOT, 'package.json'), encoding='utf-8') as f:
+        themes = json.load(f)['contributes']['themes']
+    return [dict(name=os.path.splitext(os.path.basename(t['path']))[0], label=t['label'],
+                 source=os.path.basename(t['path']), dark=t['uiTheme'] == 'vs-dark')
+            for t in themes]
 
-    T += [adapt(n, f"C {n.split('-')[0].title()} {n.split('-')[1].title()}", f'{n}.json', dark=n.endswith('dark'))
-          for n in ('one-dark', 'one-light', 'ayu-dark', 'ayu-light', 'sunlit-dark', 'sunlit-light')]
-    T += [
-        adapt('github-dark', 'C GitHub Dark', 'github-dark.json', dark=True),
-        adapt('github-light', 'C GitHub Light', 'github-light.json', dark=False),
-        adapt('dracula-dark', 'C Dracula Dark', 'dracula-dark.json', dark=True),
-        # Dracula / Pale / Moka Light 的原主题由 design.py 以深色原主题为模板生成(Dracula 官方 Alucard 色板, Palenight 色相, 经典 Monokai 色板)
-        adapt('dracula-light', 'C Dracula Light', 'dracula-light.json', dark=False),
-        adapt('owl-dark', 'C Owl Dark', 'owl-dark.json', dark=True),
-        adapt('owl-light', 'C Owl Light', 'owl-light.json', dark=False),
-        adapt('moka-dark', 'C Moka Dark', 'moka-dark.json', dark=True),
-        adapt('moka-light', 'C Moka Light', 'moka-light.json', dark=False),
-        adapt('pale-dark', 'C Pale Dark', 'pale-dark.json', dark=True),
-        adapt('pale-light', 'C Pale Light', 'pale-light.json', dark=False),
-    ]
+
+def build() -> list[dict]:
+    T = [adapt(**t) for t in manifest()]
 
     # ui_ansi: 按语法色下限调的终端 6 彩色, 是 syntax_separate 拆色的候选色源; 终端色(adapt 里已按 TERM_ACCENT_MIN 提过)改动时不牵连它
     for t in T:
