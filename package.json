@@ -1,7 +1,7 @@
 {
 	"name": "editor-comfort-theme",
 	"displayName": "Editor Comfort Theme",
-	"version": "0.0.7",
+	"version": "0.0.8",
 	"description": "%extension.description%",
 	"categories": [
 		"Themes"
@@ -64,6 +64,9 @@
 		"similar": "uv run tools/check/similar.py themes/*.json",
 		"clash": "uv run tools/check/clash.py && uv run tools/check/clash.py --markdown",
 		"shots": "node tools/shoot/shoot.mjs media/screenshots --jpg",
+		"visual:capture": "uv run tools/shoot/visual.py",
+		"visual:check": "uv run tools/check/visual.py report",
+		"visual:colors": "uv run tools/check/visual.py palette",
 		"package": "node scripts/package.mjs",
 		"vscode:prepublish": "npm run build"
 	},

@@ -2,6 +2,25 @@
 
 **English** · [简体中文](./zh/CHANGELOG.md)
 
+## v0.0.8 2026-12-25
+
+### Added
+
+- You can [generate matching Codex and Claude Code themes](docs/themes.md#match-your-cli) for all 16 palettes. The VS Code extension does not install or switch CLI themes.
+- Newer VS Code surfaces now use theme colors, including agent session indicators, CI banner buttons and chat badge gradients.
+- From the source checkout, you can [compare two versions side by side](docs/how-themes-are-tuned.md#compare-two-versions-on-screen) on macOS using editor, diff and terminal screenshots.
+
+### Changed
+
+- **All 16 palettes have been retuned.** Dark themes tone down near-white text, light themes soften bright backgrounds, and comments and secondary terminal text stand out more clearly. Theme names and IDs are unchanged, so you can keep your current selection.
+- Selected code and terminal output retain more contrast, including syntax colors, bracket pairs and ANSI text. Sidebar rows now distinguish hover, inactive selection and active selection.
+- Some ANSI colors, Git decorations and diff backgrounds are easier to tell apart under simulated color vision deficiencies. Similar colors can still occur; use the `+` and `-` markers when reviewing diffs.
+- Terminal.app profiles now match the integrated terminal's background, text, selection and ANSI palette. [Import the updated profile](docs/terminal-app.md#import-a-profile) to pick up the changes.
+
+### Fixed
+
+- Text on badges and buttons stays legible against the fill, including when you hover over a button. In C One Light, for example, the Source Control count and Commit button use light text on a deeper blue.
+
 ## v0.0.7 2026-11-19
 
 ### Fixed

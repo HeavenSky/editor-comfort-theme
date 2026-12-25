@@ -12,9 +12,11 @@ import json, os, re
 MODES = ('dark', 'light', 'hcDark', 'hcLight')
 NAMED = {'white': '#FFFFFF', 'black': '#000000', 'red': '#FF0000', 'blue': '#0000FF', 'green': '#00FF00',
          'cyan': '#00FFFF', 'lightgrey': '#D3D3D3', 'transparent': '#00000000'}
-OPS = {0: 'darken', 1: 'lighten', 2: 'transparent', 3: 'opaque', 4: 'oneOf', 5: 'lessProminent', 6: 'ifDefinedThenElse', 7: 'mix'}
+OPS = {0: 'darken', 1: 'lighten', 2: 'transparent', 3: 'opaque', 4: 'oneOf', 5: 'lessProminent', 6: 'ifDefinedThenElse',
+       7: 'mix', 8: 'withOpacity', 9: 'withoutOverrides'}
 OP_FIELDS = {0: ('value', 'factor'), 1: ('value', 'factor'), 2: ('value', 'factor'), 3: ('value', 'background'),
-             4: ('values',), 5: ('value', 'background', 'factor', 'transparency'), 6: ('if', 'then', 'else'), 7: ('color', 'with', 'ratio')}
+             4: ('values',), 5: ('value', 'background', 'factor', 'transparency'), 6: ('if', 'then', 'else'), 7: ('color', 'with', 'ratio'),
+             8: ('value', 'opacity'), 9: ('color',)}
 
 
 class ParseError(Exception):
@@ -301,7 +303,11 @@ def scan(src, messages):
         except (ParseError, IndexError) as ex:
             calls.append((None, None, f'参数解析失败: {ex}', m.start()))
             continue
+        if src[max(0, m.start() - 9):m.start()] == 'function ':
+            continue
         if not args or args[0][0] != 'str':
+            if re.match(r'[\w$]+,[\w$]+\.defaults,[\w$]+\(\d+,null,[\w$]+\)\)', src[m.end():m.end() + 100]):
+                continue  # 由 terminal.ansi 映射表单独解析.
             calls.append((None, args, '颜色 id 不是字符串字面量(循环注册)', m.start()))
             continue
         key = args[0][1]
@@ -361,8 +367,8 @@ def build(res: str, src: str, version: str) -> tuple[dict, dict]:
     if tm := re.search(re.escape(ctx.reg) + r'\([\w$]+,[\w$]+\.defaults,[\w$]+\((\d+),null,[\w$]+\)\)', src):
         tmpl = messages[int(tm.group(1))]
     ansi = list(re.finditer(r'"(terminal\.ansi\w+)":(\{index:\d+,defaults:\{[^{}]*\}\})', src))
-    if ansi and tmpl is None:
-        failed['terminal.ansi*'] = '终端色说明模板未匹配, 16 色说明为空'
+    if len(ansi) != 16 or tmpl is None:
+        failed['terminal.ansi*'] = f'提取到 {len(ansi)} 个终端色, 说明模板存在: {tmpl is not None}'
     for m in ansi:
         try:
             obj = P(m.group(2), 0).expr()
@@ -372,9 +378,6 @@ def build(res: str, src: str, version: str) -> tuple[dict, dict]:
                                         'needsTransparency': False, 'deprecationMessage': None, 'source': 'workbench'})
         except (ParseError, KeyError) as ex:
             failed[m.group(1)] = f'终端色解析失败: {ex}'
-    if any(k.startswith('@') for k in failed) and any(k.startswith('terminal.ansi') for k in out):
-        for k in [k for k, v in failed.items() if k.startswith('@') and '循环注册' in v]:
-            del failed[k]  # 循环注册已由终端映射表覆盖
     # 内置扩展 contributes.colors, 说明 "%x%" 走 package.nls.json; hc 缺省时回落到 dark / light(与 workbench 注册逻辑一致)
     extdir = os.path.join(res, 'extensions')
     for ext in sorted(os.listdir(extdir)):

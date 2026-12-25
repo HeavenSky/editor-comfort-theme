@@ -2,7 +2,7 @@
 
 **English** · [简体中文](../zh/docs/terminal-app.md)
 
-This page gets the matching colors into macOS Terminal.app. You need macOS; the profiles live in the GitHub repository and are not part of the installed extension.
+The macOS profiles use the VS Code integrated terminal palette. Download them from the repository; they are not part of the extension.
 
 ## Import a profile
 

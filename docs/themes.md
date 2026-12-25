@@ -6,28 +6,18 @@ This page helps you pick one of the sixteen themes and set it in `settings.json`
 
 ## Find your original theme
 
-Each theme keeps the colors of one original and fixes only what is hard to read. The right column lists what changed; contrast values are WCAG contrast ratios against the editor background.
+Each pair starts from a source palette and uses the same tuning rules.
 
-| Theme           | Original                                 | Readability fixes                                                                                                                                 |
-| --------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| C One Dark      | One Dark Pro 3.20.2                      | Line numbers and focus outline readable, terminal selection visible                                                                               |
-| C One Light     | Atom One Light 2.3.0                     | Comments 2.5 → 3.4, faint strings, types and constants raised to 4.5                                                                              |
-| C Ayu Dark      | ayu Mirage                               | Sidebar and activity bar text readable                                                                                                            |
-| C Ayu Light     | ayu Light                                | Comments 2.2 → 3.4, faint strings, numbers and terminal colors raised to 4.5; badges and buttons readable                                         |
-| C Sunlit Dark   | Solarized Dark                           | Comments 2.8 → 3.4, syntax colors from about 3.3 raised to 4.5, terminal selection visible                                                        |
-| C Sunlit Light  | Solarized Light                          | Body text 4.1 → 4.6, comments 2.5 → 3.4, syntax colors from about 3.0 raised to 4.5, editor and terminal selections visible                       |
-| C GitHub Dark   | GitHub Dark Dimmed 6.3.5                 | Almost unchanged: badge text and find highlight                                                                                                   |
-| C GitHub Light  | GitHub Light Default 6.3.5               | Almost unchanged: three faint terminal colors                                                                                                     |
-| C Dracula Dark  | Dracula Soft 2.25.1                      | Near-white body text `#F6F6F4` toned down to `#D7D7D6`; badge text and input selection                                                            |
-| C Dracula Light | Dracula's official Alucard light palette | New light design: Dracula Soft's structure recolored with Alucard's palette on a cream background                                                 |
-| C Owl Dark      | Night Owl 2.1.1                          | Diff inserted color and find highlight readable                                                                                                   |
-| C Owl Light     | Night Owl Light 2.1.1                    | Comments 2.6 → 3.4, faint regex, operators and properties raised to 4.5, terminal colors readable                                                 |
-| C Moka Dark     | One Monokai 0.5.2                        | Comments 2.8 → 3.4                                                                                                                                |
-| C Moka Light    | Classic Monokai palette                  | New light design: Monokai's text color `#F8F8F2` as the background, its background `#272822` as the text, accents deepened for a light background |
-| C Pale Dark     | Palenight 2.0.5                          | Comments 2.8 → 3.4, sidebar and status bar text readable                                                                                          |
-| C Pale Light    | Palenight 2.0.5 hues                     | New light design: lavender background, deep violet-indigo text, Palenight's accents deepened so the theme stays clearly apart from C Owl Light    |
+- Moka: One Monokai 0.5.2 and a light palette based on classic Monokai.
+- One: One Dark Pro 3.20.2 and Atom One Light 2.3.0.
+- Ayu: ayu Mirage and ayu Light.
+- Sunlit: Solarized Dark and Light.
+- GitHub: GitHub Dark Dimmed and Light Default 6.3.5.
+- Dracula: Dracula Soft 2.25.1 and the Alucard palette.
+- Owl: Night Owl and Night Owl Light 2.1.1.
+- Pale: Palenight 2.0.5 and a light palette based on its hues.
 
-Colors that already read well are left as they are, with two deliberate exceptions. Near-white in dark themes is toned down slightly ([details](how-themes-are-tuned.md#tone-down-near-white-in-dark-themes)). Where two kinds of code that should look different share a color, one of them takes another of the theme's own colors, mostly constants, built-ins and parameters; C Owl Light changes the most, with gold strings instead of the blue its functions use ([details](how-themes-are-tuned.md#tell-different-kinds-of-code-apart)).
+See [how the colors are adjusted](how-themes-are-tuned.md) for the shared contrast targets.
 
 ## Set a theme in settings.json
 
@@ -37,17 +27,23 @@ The theme ID in `settings.json` is the same as the name in the theme picker. The
 "workbench.colorTheme": "C One Dark"
 ```
 
-To follow your operating system's light or dark mode, set one theme for each:
+## Match your CLI
 
-```jsonc
-"window.autoDetectColorScheme": true,
-"workbench.preferredDarkColorTheme": "C One Dark",
-"workbench.preferredLightColorTheme": "C One Light"
+Use the repository checkout and uv to install companion files for **both tools**. The VS Code extension alone does not install them.
+
+1. From the repository root, run:
+
+```sh
+uv run tools/gen/gen_cli.py
 ```
+
+2. Restart the CLI you use and open `/theme`. For example, if you chose `C One Dark` above, select `comfort-one-dark`. Codex applies syntax colors to code blocks and diffs. Claude Code also styles messages and prompts.
+
+The script installs all 16 pairs in `~/.codex/themes` and `~/.claude/themes`, respecting `CODEX_HOME` and `CLAUDE_CONFIG_DIR`. It skips identical files and stops before writing if a file differs. Back up and move conflicting files before retrying. It does not change your selected theme.
 
 ## Compare the themes in screenshots
 
-Every shot is a real VS Code window showing Source Control, TypeScript, Python and the terminal color matrix. The links under each shot open two more scenes: Explorer with Markdown, a Less stylesheet and the Problems panel, and the Search view with the Output panel.
+These screenshots predate the reading adjustments. Preview the current colors in the VS Code theme picker.
 
 | Dark                                                                                                                                                                                                        | Light                                                                                                                                                                                                            |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -64,4 +60,4 @@ Every shot is a real VS Code window showing Source Control, TypeScript, Python a
 
 - Symptom: after updating, VS Code shows its default theme and the theme picker has no `Comfort <Name>` entries.
 - Cause: your settings still name a theme from v0.0.3 or earlier, such as `Comfort One Dark`; the themes are now named `C <Name> Dark` and `C <Name> Light`.
-- Fix: pick the theme again in **Preferences: Color Theme**, or replace the old names in `workbench.colorTheme`, `workbench.preferredDarkColorTheme` and `workbench.preferredLightColorTheme`.
+- Fix: pick the theme again in **Preferences: Color Theme**, or update `workbench.colorTheme` in `settings.json` to the new name.

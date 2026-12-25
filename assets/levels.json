@@ -280,14 +280,22 @@
   "agentFeedbackEditorWidget.background": "底色弱",
   "agentFeedbackEditorWidget.border": "线条弱",
   "agentFeedbackInputWidget.border": "线条弱",
+  "agentSessionNeedsInput.foreground": "内容中",
   "agentSessionReadIndicator.foreground": "内容中",
   "agentSessionSelectedBadge.border": "线条弱",
   "agentSessionSelectedUnfocusedBadge.border": "线条弱",
   "agentStatusIndicator.background": "底色弱",
   "agents.background": "底色弱",
+  "agentsActivityBar.background": "底色弱",
+  "agentsActivityBar.border": "线条弱",
   "agentsBadge.background": "底色强",
   "agentsBadge.foreground": "内容中",
   "agentsBottomPanel.border": "线条弱",
+  "agentsCIBanner.border": "线条弱",
+  "agentsCIBanner.buttonBackground": "底色强",
+  "agentsCIBanner.buttonForeground": "内容中",
+  "agentsCIBanner.buttonHoverBackground": "底色强",
+  "agentsCIBanner.iconForeground": "内容中",
   "agentsCard.border": "线条弱",
   "agentsChatInput.background": "底色弱",
   "agentsChatInput.border": "线条弱",
@@ -309,6 +317,7 @@
   "agentsUpdateButton.downloadingBackground": "底色弱",
   "agentsVoice.speakingBackground": "底色弱",
   "agentsVoice.speakingForeground": "内容中",
+  "agentsWindowGraphic.orange": "内容中",
   "badge.background": "底色强",
   "badge.foreground": "内容中",
   "banner.background": "底色弱",
@@ -347,6 +356,8 @@
   "chat.editedFileForeground": "内容中",
   "chat.findMatchBackground": "底色中",
   "chat.findMatchHighlightBackground": "底色弱",
+  "chat.fusionBadgeGradientEnd": "线条中",
+  "chat.fusionBadgeGradientStart": "线条中",
   "chat.inputWorkingBorderColor1": "线条中",
   "chat.linesAddedForeground": "内容中",
   "chat.linesRemovedForeground": "内容中",
@@ -386,6 +397,12 @@
   "commandCenter.inactiveForeground": "内容弱",
   "commentsView.resolvedIcon": "内容中",
   "commentsView.unresolvedIcon": "内容中",
+  "confetti.color1": "不适用",
+  "confetti.color2": "不适用",
+  "confetti.color3": "不适用",
+  "confetti.color4": "不适用",
+  "confetti.color5": "不适用",
+  "confetti.color6": "不适用",
   "contrastActiveBorder": "线条强",
   "contrastBorder": "线条弱",
   "debugConsole.errorForeground": "内容中",
@@ -521,6 +538,7 @@
   "editorCodeLens.foreground": "暗化强",
   "editorCommentsWidget.rangeActiveBackground": "底色弱",
   "editorCommentsWidget.rangeBackground": "底色弱",
+  "editorCommentsWidget.rangeBorder": "线条弱",
   "editorCommentsWidget.replyInputBackground": "底色弱",
   "editorCommentsWidget.resolvedBorder": "线条弱",
   "editorCommentsWidget.unresolvedBorder": "线条弱",
@@ -565,6 +583,7 @@
   "editorHoverWidget.border": "线条弱",
   "editorHoverWidget.foreground": "内容中",
   "editorHoverWidget.highlightForeground": "内容强",
+  "editorHoverWidget.linkForeground": "内容中",
   "editorHoverWidget.statusBarBackground": "底色弱",
   "editorIndentGuide.activeBackground": "线条中",
   "editorIndentGuide.activeBackground1": "线条中",
@@ -611,6 +630,7 @@
   "editorMultiCursor.secondary.background": "底色弱",
   "editorMultiCursor.secondary.foreground": "内容中",
   "editorOverviewRuler.addedForeground": "线条中",
+  "editorOverviewRuler.agentFeedbackForeground": "线条中",
   "editorOverviewRuler.background": "底色弱",
   "editorOverviewRuler.border": "线条弱",
   "editorOverviewRuler.bracketMatchForeground": "线条中",
@@ -850,6 +870,9 @@
   "modernEditorTab.selectedActionBackground": "底色弱",
   "modernPanel.border": "线条弱",
   "modernSash.gripForeground": "内容中",
+  "modernSideBar.background": "底色弱",
+  "modernSideBar.border": "线条弱",
+  "modernSideBar.foreground": "内容中",
   "modernTab.activeBackground": "底色中",
   "modernTab.activeForeground": "内容强",
   "modernTab.hoverBackground": "底色弱",
@@ -912,6 +935,7 @@
   "panelTitle.activeBorder": "线条强",
   "panelTitle.activeForeground": "内容中",
   "panelTitle.border": "线条弱",
+  "panelTitle.connectedTabsBorder": "线条弱",
   "panelTitle.inactiveForeground": "内容弱",
   "panelTitleBadge.background": "底色强",
   "panelTitleBadge.foreground": "内容中",
@@ -1015,6 +1039,7 @@
   "sideBarStickyScroll.shadow": "不适用",
   "sideBarTitle.background": "底色弱",
   "sideBarTitle.border": "线条弱",
+  "sideBarTitle.connectedTabsBorder": "线条弱",
   "sideBarTitle.foreground": "内容弱",
   "sideBySideEditor.horizontalBorder": "线条弱",
   "sideBySideEditor.verticalBorder": "线条弱",
@@ -2815,6 +2840,41 @@
   ],
   "window.inactiveBorder": [
    "editor.background"
+  ],
+  "agentsActivityBar.border": [
+   "agentsActivityBar.background",
+   "editor.background"
+  ],
+  "agentsCIBanner.border": [
+   "editor.background"
+  ],
+  "agentsCIBanner.buttonForeground": [
+   "agentsCIBanner.buttonBackground"
+  ],
+  "editorCommentsWidget.rangeBorder": [
+   "editor.background"
+  ],
+  "editorHoverWidget.linkForeground": [
+   "editorHoverWidget.background"
+  ],
+  "editorOverviewRuler.agentFeedbackForeground": [
+   "editorOverviewRuler.background",
+   "editor.background"
+  ],
+  "modernSideBar.border": [
+   "modernSideBar.background",
+   "editor.background"
+  ],
+  "modernSideBar.foreground": [
+   "modernSideBar.background"
+  ],
+  "panelTitle.connectedTabsBorder": [
+   "editor.background",
+   "panel.background"
+  ],
+  "sideBarTitle.connectedTabsBorder": [
+   "sideBarTitle.background",
+   "editor.background"
   ]
  },
  "pairsFrom": {
@@ -2838,8 +2898,11 @@
   "agentFeedbackInputWidget.border": "rule",
   "agentSessionSelectedBadge.border": "rule",
   "agentSessionSelectedUnfocusedBadge.border": "rule",
+  "agentsActivityBar.border": "rule",
   "agentsBadge.foreground": "rule",
   "agentsBottomPanel.border": "rule",
+  "agentsCIBanner.border": "rule",
+  "agentsCIBanner.buttonForeground": "rule",
   "agentsCard.border": "rule",
   "agentsChatInput.border": "rule",
   "agentsChatInput.focusBorder": "rule",
@@ -2947,6 +3010,7 @@
   "editorBracketPairGuide.background5": "rule",
   "editorBracketPairGuide.background6": "rule",
   "editorCodeLens.foreground": "rule",
+  "editorCommentsWidget.rangeBorder": "rule",
   "editorCommentsWidget.resolvedBorder": "rule",
   "editorCommentsWidget.unresolvedBorder": "rule",
   "editorCursor.foreground": "rule",
@@ -2977,6 +3041,7 @@
   "editorHoverWidget.border": "rule",
   "editorHoverWidget.foreground": "rule",
   "editorHoverWidget.highlightForeground": "rule",
+  "editorHoverWidget.linkForeground": "rule",
   "editorIndentGuide.activeBackground": "rule",
   "editorIndentGuide.activeBackground1": "rule",
   "editorIndentGuide.activeBackground2": "rule",
@@ -3002,6 +3067,7 @@
   "editorLineNumber.dimmedForeground": "rule",
   "editorLineNumber.foreground": "census",
   "editorOverviewRuler.addedForeground": "rule",
+  "editorOverviewRuler.agentFeedbackForeground": "rule",
   "editorOverviewRuler.border": "rule",
   "editorOverviewRuler.bracketMatchForeground": "rule",
   "editorOverviewRuler.commentDraftForeground": "rule",
@@ -3118,6 +3184,8 @@
   "modernEditorTab.activeForeground": "rule",
   "modernEditorTab.hoverForeground": "rule",
   "modernPanel.border": "rule",
+  "modernSideBar.border": "rule",
+  "modernSideBar.foreground": "rule",
   "modernTab.activeForeground": "rule",
   "modernTab.hoverForeground": "rule",
   "multiDiffEditor.border": "rule",
@@ -3146,6 +3214,7 @@
   "panelTitle.activeBorder": "rule",
   "panelTitle.activeForeground": "census",
   "panelTitle.border": "rule",
+  "panelTitle.connectedTabsBorder": "rule",
   "panelTitle.inactiveForeground": "census",
   "panelTitleBadge.background": "census",
   "panelTitleBadge.foreground": "rule",
@@ -3203,6 +3272,7 @@
   "sideBarSectionHeader.foreground": "rule",
   "sideBarStickyScroll.border": "rule",
   "sideBarTitle.border": "rule",
+  "sideBarTitle.connectedTabsBorder": "rule",
   "sideBarTitle.foreground": "census",
   "sideBySideEditor.horizontalBorder": "rule",
   "sideBySideEditor.verticalBorder": "rule",

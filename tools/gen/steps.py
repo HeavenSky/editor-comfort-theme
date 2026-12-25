@@ -5,14 +5,14 @@
 #
 # 类别:
 #   clear  看不清: 对比度不足, 选区 / 高亮看不出, 颜色撞在一起分不开
-#   glare  刺眼: 只有深色主题的近纯白(用户定)
-# 第一目标是还原原主题色彩: 只改读不清的那一侧, 只改到够用; 压彩度, 压亮度, 统一观感这类改原主题观感的步骤已删除.
+#   glare  刺眼: 深色近白以及 VS Code 长时间阅读时的亮度跨度
 # 调色链的输入是补全段的中间主题 assets/full-theme/<name>-full.json(complete.py, 只补缺失不改色); 全关时产物与它逐键相等.
 import os, sys
 
 # 名称: (默认开关, 类别, 所在位置, 说明)
 STEPS = {
     # ---- 看不清 ----
+    'vision': (True, 'clear', 'vision_tune', '改善诊断、Git 与差异行色觉辨识度, 开启阅读调色时也调整终端彩色'),
     'text_floor': (True, 'clear', 'themes.adapt', '正文低于 4.5 时提到 4.5, 色相与饱和度不变'),
     'level_floor': (True, 'clear', 'gen_vscode.transform / levels.fix', '界面颜色按分层门槛(assets/levels.json)提到修复下限: 半透明先加不透明度, 再只调明度; 字必须翻到底色另一侧时取本主题的编辑区底 / 正文; 界面文字, 徽标 / 按钮 / 列表选中行上的字, 焦点描边, 占位字等都归它'),
     'syntax_floor': (True, 'clear', 'gen_vscode.Mapper.token', '语法色低于 4.5 的提到 4.5, 本来够读的不动'),
@@ -23,9 +23,10 @@ STEPS = {
     'term_selection': (True, 'clear', 'themes.build', '原终端选区看不出(< 1.3)或上面的字读不清时, 取终端蓝混入底色重算'),
     'highlight_text': (True, 'clear', 'gen_vscode.highlight_text_floor', '选区, 查找等高亮底上的正文不低于 3.5'),
     'find_order': (True, 'clear', 'gen_vscode.find_order', '查找当前比其他匹配醒目'),
-    'selections': (True, 'clear', 'gen_vscode.selections', '编辑区选区 / 输入框选区看得出, 选中的字可读; 从原选区色出发只动必要的一侧'),
+    'selections': (True, 'clear', 'gen_vscode.selections / selected_text_floor', '编辑区和输入框选区可辨, 阅读调色时复核编辑区语法和终端 ANSI 彩字叠在选区上的对比度'),
     # ---- 刺眼 ----
-    'white_cap': (True, 'glare', 'themes.build / gen_vscode.transform / levels.fix', '深色主题里近纯白(#FFF 这类, OKLCH 明度 >= 0.95 且彩度 <= 0.04)的正文, 界面字 / 图标 / 线, 语法色与终端白压到明度 0.88, 色相不变; 用户定: 只有这一类按刺眼处理'),
+    'white_cap': (True, 'glare', 'themes.build / gen_vscode.transform / levels.fix', '深色主题近纯白压到 OKLCH 明度 0.88'),
+    'reading': (True, 'glare', 'gen_vscode.transform / Mapper', '按角色约束正文、语法与终端亮度, 区分列表状态、按钮和 ANSI 色槽, 补齐缺失样式'),
 }
 KINDS = dict(clear='看不清', glare='刺眼')
 

@@ -6,28 +6,18 @@
 
 ## 找到你的原主题
 
-每套主题保留一款原主题的配色，只修看不清的地方。最右列是改动内容；对比度指与编辑区底色之间的 WCAG 对比度。
+各对主题从下列原色板出发，使用相同的调色规则。
 
-| 主题            | 原主题                       | 可读性修正                                                                                    |
-| --------------- | ---------------------------- | --------------------------------------------------------------------------------------------- |
-| C One Dark      | One Dark Pro 3.20.2          | 行号与焦点框可读，终端选区看得出                                                              |
-| C One Light     | Atom One Light 2.3.0         | 注释 2.5 → 3.4，偏淡的字符串、类型与常量提到 4.5                                              |
-| C Ayu Dark      | ayu Mirage                   | 侧栏与活动栏文字可读                                                                          |
-| C Ayu Light     | ayu Light                    | 注释 2.2 → 3.4，偏淡的字符串、数字与终端色提到 4.5；徽标与按钮上的字可读                      |
-| C Sunlit Dark   | Solarized Dark               | 注释 2.8 → 3.4，语法色从约 3.3 提到 4.5，终端选区看得出                                       |
-| C Sunlit Light  | Solarized Light              | 正文 4.1 → 4.6，注释 2.5 → 3.4，语法色从约 3.0 提到 4.5，编辑区与终端选区看得出               |
-| C GitHub Dark   | GitHub Dark Dimmed 6.3.5     | 几乎不变：徽标字与查找高亮                                                                    |
-| C GitHub Light  | GitHub Light Default 6.3.5   | 几乎不变：三个偏淡的终端色                                                                    |
-| C Dracula Dark  | Dracula Soft 2.25.1          | 近纯白的正文 `#F6F6F4` 压到 `#D7D7D6`；徽标字与输入框选区                                     |
-| C Dracula Light | Dracula 官方浅色色板 Alucard | 全新浅色设计：Dracula Soft 的结构换上 Alucard 色板，米色底                                    |
-| C Owl Dark      | Night Owl 2.1.1              | diff 新增色与查找高亮可读                                                                     |
-| C Owl Light     | Night Owl Light 2.1.1        | 注释 2.6 → 3.4，偏淡的正则、运算符与属性提到 4.5，终端色可读                                  |
-| C Moka Dark     | One Monokai 0.5.2            | 注释 2.8 → 3.4                                                                                |
-| C Moka Light    | 经典 Monokai 色板            | 全新浅色设计：以 Monokai 的正文色 `#F8F8F2` 作底，底色 `#272822` 作正文，强调色加深到浅底可读 |
-| C Pale Dark     | Palenight 2.0.5              | 注释 2.8 → 3.4，侧栏与状态栏文字可读                                                          |
-| C Pale Light    | Palenight 2.0.5 色相         | 全新浅色设计：薰衣草色底，偏紫的深靛正文，Palenight 强调色加深，与 C Owl Light 明显区分       |
+- Moka：One Monokai 0.5.2 和基于经典 Monokai 设计的浅色版。
+- One：One Dark Pro 3.20.2 和 Atom One Light 2.3.0。
+- Ayu：ayu Mirage 和 ayu Light。
+- Sunlit：Solarized Dark 和 Light。
+- GitHub：GitHub Dark Dimmed 和 Light Default 6.3.5。
+- Dracula：Dracula Soft 2.25.1 和 Alucard 色板。
+- Owl：Night Owl 和 Night Owl Light 2.1.1。
+- Pale：Palenight 2.0.5 和按其色相设计的浅色版。
 
-本来读得清的颜色原样保留，有意的例外只有两处。深色主题里的近纯白会稍微压低（[详见](how-themes-are-tuned.md#压低深色主题里的近纯白)）。两类本该区分的代码撞成同一种颜色时，其中一类改用本主题里的另一种颜色，多是常量、内置函数和参数；改动最大的是 C Owl Light，字符串不再和函数同为蓝色，改为金色（[详见](how-themes-are-tuned.md#让不同类的代码分得开)）。
+各套主题共用的对比度目标见[配色怎么调整](how-themes-are-tuned.md)。
 
 ## 在 settings.json 里指定主题
 
@@ -37,17 +27,23 @@
 "workbench.colorTheme": "C One Dark"
 ```
 
-想跟随操作系统的浅色或深色模式，各指定一套：
+## 搭配命令行工具
 
-```jsonc
-"window.autoDetectColorScheme": true,
-"workbench.preferredDarkColorTheme": "C One Dark",
-"workbench.preferredLightColorTheme": "C One Light"
+需要下载本仓库源码并安装 uv，才能为**两款工具**生成配套文件。单独安装 VS Code 插件不会生成这些文件。
+
+1. 在仓库根目录运行：
+
+```sh
+uv run tools/gen/gen_cli.py
 ```
+
+2. 重启你使用的命令行工具，输入 `/theme`。例如，上面选了 `C One Dark`，这里就选 `comfort-one-dark`。Codex 会调整代码块和差异视图的语法色，Claude Code 还会调整消息和输入提示的样式。
+
+脚本将全部 16 对文件写入 `~/.codex/themes` 和 `~/.claude/themes`，也支持 `CODEX_HOME` 和 `CLAUDE_CONFIG_DIR`。内容相同的文件会跳过，遇到同名但内容不同的文件会在写入前停止。请先备份并移走冲突文件，再重新运行。脚本不会更改当前选中的主题。
 
 ## 看截图对比主题
 
-每张图都截自真实的 VS Code 窗口：源代码管理、TypeScript、Python 与终端 16 色对照。图下方的两个链接分别打开另外两个场景：资源管理器配 Markdown、Less 与问题面板，以及搜索视图配输出面板。
+以下截图拍摄于阅读调色之前。当前颜色请在 VS Code 主题选择器里预览。
 
 | 深色                                                                                                                                                                                                                 | 浅色                                                                                                                                                                                                                      |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -64,4 +60,4 @@
 
 - 症状：更新后 VS Code 换回了默认主题，主题选择器里找不到 `Comfort <Name>` 主题。
 - 原因：设置里还写着 v0.0.3 及更早版本的主题名，例如 `Comfort One Dark`；现在主题名是 `C <Name> Dark` 和 `C <Name> Light`。
-- 解决：在 **Preferences: Color Theme**（「首选项：颜色主题」）里重新选择，或把 `workbench.colorTheme`、`workbench.preferredDarkColorTheme` 和 `workbench.preferredLightColorTheme` 里的旧名称换成新名称。
+- 解决：在 **Preferences: Color Theme**（「首选项：颜色主题」）里重新选择，或把 `settings.json` 里 `workbench.colorTheme` 的值改成新名称。

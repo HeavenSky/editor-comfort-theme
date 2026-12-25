@@ -12,6 +12,15 @@ Search `Editor Comfort Theme` in the Extensions view and click Install. You can 
 ext install HeavenSky.editor-comfort-theme
 ```
 
+## Update an existing installation
+
+**If you only use VS Code, update the extension.** The editor, workbench and integrated terminal use the new palette under the same theme ID. If the old colors remain, run `Developer: Reload Window`, then check for [color overrides](customize.md#change-a-color-in-one-theme-only) in your user and workspace settings.
+
+Update only the companion files you use:
+
+- **Terminal.app:** [Import the new profile](terminal-app.md#import-a-profile). If you customized the old profile, keep it until you have compared the two.
+- **Codex or Claude Code:** [Regenerate the CLI themes](themes.md#match-your-cli) from the source for the version you installed. The generator stops if an existing file differs, so back up any customizations before replacing it.
+
 ## Install in other editors
 
 The extension is published only on the VS Code Marketplace. For editors that cannot install from it:

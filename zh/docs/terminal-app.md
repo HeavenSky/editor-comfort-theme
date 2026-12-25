@@ -2,7 +2,7 @@
 
 [English](../../docs/terminal-app.md) · **简体中文**
 
-本页把同一套颜色装进 macOS Terminal.app。需要 macOS；配置文件放在 GitHub 仓库里，不随插件安装。
+macOS 终端配置与 VS Code 集成终端共用一套色板。需要从仓库单独下载，不随插件安装。
 
 ## 导入配置
 

@@ -11,12 +11,17 @@ import json, math, os, re, sys
 
 sys.dont_write_bytecode = True  # 不在 tools/ 下留 __pycache__
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', d) for d in ('lib', 'gen', 'check')]
-from colorlib import WHITE_C, WHITE_L, Rgb, unwhite, blend, cr, de2000, fit, from_oklch, h, hx, lum, oklch, sat, with_sat
-import levels, separate
-from themefile import SOURCES, load, parse
+from functools import lru_cache
+from colorlib import WHITE_C, WHITE_L, Rgb, unwhite, blend, cr, de2000, fit, from_oklch, h, hx, lum, oklch, sat, toward_bg, tune, with_sat
+import levels, separate, vision_tune
+from coverage import fill as fill_scopes
+from themefile import SOURCES, load, parse, parse_alpha
 from schema import FONT_STYLE, HEX, RULE_KEYS, SEMANTIC_STYLE_KEYS, SETTINGS_KEYS, TRANSPARENT, coverage_problems, problems, registry
 from comfort import HIGHLIGHT_KEYS, HIGHLIGHT_TEXT_MIN, INPUT_SELECTION_TEXT, SELECTION_VISIBLE, input_selection
-from themes import ANSI, LEGIBLE, TERM_MARGIN, build
+from comfort import selection_contrast, selection_inks
+from comfort import CONTROL_TEXT_PAIRS, FOCUS_KEYS, LIST_STATES, MARKUP_CAP, MARKUP_MAX, MARKUP_SCOPES, UI_PAIRS, TERM_HUES, term_spec
+from colorlib import hue_deg, hue_in
+from themes import ANSI, LEGIBLE, TERM_MARGIN, build, term_selection
 from steps import on
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
@@ -28,6 +33,8 @@ OUT = os.path.join(ROOT, 'themes')
 # 画在代码上的界面色, 按语法色的规则调色
 TEXT_ON_CODE = ('editorBracketHighlight.foreground',)
 NEUTRAL_CHROMA = 0.035
+DARK_TEXT_MAX = 7.0
+DARK_GRAY_CHROMA = 0.055
 SAME_COLOR = 0.012
 # 注释对比度下限
 COMMENT_MIN = 3.4
@@ -113,8 +120,7 @@ def conform(colors: dict, rules: list, semantic: dict, t: dict) -> None:
 
 
 class Mapper:
-    """把中间主题的颜色映射到目标主题: 语法色低于下限的提到下限, 注释低于下限的提上来, 与原正文同色的跟着正文走;
-    底色不变(没有步骤改底色), 所以只有 VS Code 默认色(ref_bg 为 VS Code 默认底)里的中性色要随底色平移明度."""
+    """按中间主题的原色与最终底色调节前景, 避免半透明文字按错误的底色计算对比度."""
 
     def __init__(self, t: dict, src: dict):
         self.t = t
@@ -156,6 +162,8 @@ class Mapper:
             src_c = blend(self.src_fg if base is self.t['fg'] else rgb, self.src_bg, a)
             rgb, alpha = blend(base, self.t['bg'], a), ''
         bg = self.t['bg']
+        if on('reading'):
+            return hx(readable(rgb, bg, 4.6, 5.5 if comment else 9.0))
         L, C, H = oklch(rgb)
         if comment:
             if self.comment and on('comment_floor') and cr(rgb, bg) < COMMENT_MIN:
@@ -172,7 +180,7 @@ class Mapper:
             out = fit(with_sat(L, s, H), bg, lo=goal, s=s)
         return hx(out) + alpha
 
-    def ui(self, v, ref_bg: Rgb | None = None) -> str | None:
+    def ui(self, v, ref_bg: Rgb | None = None, *, background: bool = False) -> str | None:
         # ref_bg: 该颜色所在体系的编辑区底; 原主题的颜色用原主题底, VS Code 默认色用 VS Code 默认主题的底
         p = parse(v)
         if p is None:
@@ -180,6 +188,8 @@ class Mapper:
         rgb, alpha = p
         own = ref_bg is None
         ref_bg = ref_bg or self.src_bg
+        if on('reading') and background and not alpha and dist(rgb, ref_bg) < 0.08:
+            return hx(surface(rgb))
         if dist(rgb, ref_bg) < SAME_COLOR and not own:
             return hx(self.t['bg']) + alpha
         if own and dist(rgb, self.src_fg) < SAME_COLOR and not self.fg_same:
@@ -249,6 +259,24 @@ def selections(colors: dict, t: dict) -> None:
             colors[k] = hx(best)
         elif hx(most) != hx(cur):
             colors[k] = hx(most)
+
+
+def selected_text_floor(colors: dict, rules: list, semantic: dict) -> None:
+    # 选区保留语法色和 ANSI 色时, 正文可读不代表最淡的彩字可读. 在最终色板上逐档减弱选区.
+    for area in ('editor', 'terminal'):
+        key = area + '.selectionBackground'
+        base = parse(colors[area + '.background'])[0]
+        rgb, alpha = parse(colors[key])
+        inks = selection_inks(colors, rules, semantic, area)
+        for i in range(100, 0, -1):
+            candidate = hx(rgb) + '%02X' % round(int(alpha, 16) * i / 100) if alpha else hx(blend(rgb, base, i / 100))
+            fill, a = parse_alpha(candidate)
+            fill = blend(fill, base, a)
+            if selection_contrast(inks, fill) >= HIGHLIGHT_TEXT_MIN:
+                colors[key] = candidate
+                break
+        else:
+            raise ValueError(f'{key} 无法使全部选中文字达到 {HIGHLIGHT_TEXT_MIN}:1')
 
 
 def highlight_text_floor(colors: dict, t: dict) -> None:
@@ -338,16 +366,189 @@ def white_cap(colors: dict) -> None:
             colors[k] = hx(new) + p[1]
 
 
+def surface(c: Rgb) -> Rgb:
+    # 平滑收窄极亮和极暗的底色, 不把不同层级的表面截成同一个灰色.
+    y = lum(c)
+    if y > 0.72:
+        c = blend(h('#808080'), c, (y - 0.72) * 0.46)
+    elif y < 0.02:
+        c = blend(h('#808080'), c, (0.02 - y) * 8)
+    return h(hx(c))
+
+
+@lru_cache(maxsize=4096)
+def readable(c: Rgb, bg: Rgb, lo: float, hi: float) -> Rgb:
+    if on('reading') and lum(bg) < 0.2 and oklch(c)[1] <= DARK_GRAY_CHROMA:
+        hi = min(hi, DARK_TEXT_MAX)
+    return h(hx(toward_bg(tune(hx(c), bg, 0.17, lo), bg, hi)))
+
+
+def ansi_accent(color: Rgb, slot: str, bg: Rgb, bright: bool, others: list, distance: float) -> Rgb:
+    # 先试原色, 只在串色或相邻槽撞色时沿色相环寻找最近的合格候选.
+    lo, hi = (5.2, 7.95) if bright else (4.9, 7.5)
+    L, C, H = oklch(color)
+    for delta in range(0, 181, 2):
+        for sign in (1, -1):
+            angle = H + math.radians(delta * sign)
+            if not hue_in(math.degrees(angle) % 360, TERM_HUES[slot]):
+                continue
+            candidate = color if not delta else from_oklch(L, max(C, 0.06), angle)
+            out = readable(candidate, bg, lo, hi)
+            if hue_in(hue_deg(out), TERM_HUES[slot]) and all(de2000(out, c) >= distance for c in others):
+                return out
+    raise ValueError(f'终端槽 {slot} 找不到满足色相和色差的候选')
+
+
+def reading_palette(t: dict) -> dict:
+    bg, term = surface(t['bg']), surface(t['term_bg'])
+    text = readable(t['fg'], bg, 6.65, 8.35)
+    fg = text if bg == term else readable(t['term_fg'], term, 6.65, 8.35)
+    ansi = dict(t['ansi'])
+    spec = term_spec(t['dark'])
+    normal = []
+    for name in ANSI[1:7]:
+        ansi[name] = ansi_accent(ansi[name], name, term, False, normal, spec['distinct'][2])
+        normal.append(ansi[name])
+        bright = 'Bright' + name
+        ansi[bright] = ansi_accent(ansi[bright], name, term, True, [], 0)
+    if on('vision'):
+        vision_tune.terminal(ansi, term, spec['distinct'][2])
+    ansi['BrightBlack'] = readable(tune(hx(ansi['BrightBlack']), term, DARK_GRAY_CHROMA, 4.7), term, 4.7, 5.45)
+    for name in ('White', 'BrightWhite') if t['dark'] else ('Black',):
+        ansi[name] = toward_bg(ansi[name], term, DARK_TEXT_MAX + 0.4 if t['dark'] else 9.0)
+    # 彩色作底时需要反色字, 不提亮深色模式的正文白.
+    inverse = 'Black' if t['dark'] else 'BrightWhite'
+    fills = [ansi[p + n] for p in ('', 'Bright') for n in ANSI[1:7]]
+    for i in range(101):
+        ink = h(hx(blend(term, ansi[inverse], i / 100)))
+        if all(cr(ink, c) >= spec['badge'][2] for c in fills):
+            ansi[inverse] = ink
+            break
+    return dict(t, bg=bg, fg=text, ansi=ansi,
+                term_bg=term, term_fg=fg, sel_changed=True,
+                term_sel=term_selection(term, fg, ansi['Blue'], 1.4, t['dark']),
+                term_sel_inactive=term_selection(term, fg, ansi['Blue'], 1.2, t['dark']))
+
+
+def surface_tone(source: Rgb, base: Rgb, target: float, cap: float) -> Rgb:
+    """保留色相, 在底色朝正文的一侧求目标对比度, 不允许选中行反向变黑或变白."""
+    _, chroma, hue = oklch(source)
+    lo, hi = oklch(base)[0], 1.0 if lum(base) < 0.2 else 0.0
+    for _ in range(16):
+        mid = (lo + hi) / 2
+        color = from_oklch(mid, min(chroma, cap), hue)
+        if cr(color, base) < target:
+            lo = mid
+        else:
+            hi = mid
+    return h(hx(color))
+
+
+def workbench_states(colors: dict, t: dict) -> None:
+    side = levels.under(colors, 'sideBar.background', t)
+    text = t['fg']
+    # 有些按钮引用 sideBar.foreground, 而该键本身没有注册表默认值.
+    colors.setdefault('sideBar.foreground', colors.get('foreground', hx(text)))
+    for state, target in LIST_STATES.items():
+        key = 'list.' + state
+        original = opaque(colors, key + 'Background', side) or side
+        fill = surface_tone(original, side, target, 0.065)
+        ink = opaque(colors, key + 'Foreground', fill) or text
+        colors[key + 'Background'] = hx(fill)
+        if cr(ink, fill) < LEGIBLE or (lum(ink) > lum(fill)) != t['dark']:
+            ink = text
+        colors[key + 'Foreground'] = hx(away(ink, fill, LEGIBLE + TERM_MARGIN))
+
+    pairs = UI_PAIRS + [(k, b, LEGIBLE) for k, b in CONTROL_TEXT_PAIRS]
+    pairs += [('input.placeholderForeground', 'input.background', LEGIBLE)]
+    pairs += [(k, 'editor.background', 3.0) for k in FOCUS_KEYS]
+    for key, base, minimum in pairs:
+        under = levels.under(colors, base, t)
+        ink = opaque(colors, key, under)
+        if ink and cr(ink, under) < minimum:
+            colors[key] = hx(fit(ink, under, lo=minimum + TERM_MARGIN))
+
+    if not t['dark']:
+        return
+    # 从允许的最高字色反推色块能有多亮, 避免先定底色再把字推回纯白.
+    _, C, H = oklch(text)
+    brightest = from_oklch(0.84, C, H)
+    def budget(base):
+        return cr(brightest, base) / (LEGIBLE + 0.1)
+
+    # 大面积主按钮保留原强调色相, 文字比底色更亮. 悬停再亮一档, 给文字留出 4.5:1.
+    for bk, (fk, hk) in levels.button_groups().items():
+        if bk not in colors or not levels.primary_button(bk):
+            continue
+        accent = levels.under(colors, bk, t)
+        peak = min(1.98, budget(side))
+        fill = surface_tone(accent, side, max(1.73, peak * 0.90), 0.065)
+        hover = surface_tone(accent, side, peak, 0.065)
+        ink = away(text, hover, LEGIBLE + TERM_MARGIN)
+        colors[bk], colors[hk], colors[fk] = hx(fill), hx(hover), hx(ink)
+
+    for bk in ('activityBarBadge.background', 'profileBadge.background', 'statusBarItem.remoteBackground'):
+        if bk not in colors:
+            continue
+        if 'Badge' in bk and budget(levels.under(colors, 'activityBar.background', t)) < 1.75:
+            colors['activityBar.background'] = hx(side)
+        base = levels.under(colors, 'activityBar.background', t) if 'Badge' in bk else side
+        accent = levels.under(colors, bk, t)
+        if not 1.7 < cr(accent, base) < 3 or oklch(accent)[1] > 0.09:
+            fill = surface_tone(accent, base, min(1.8, budget(base)), 0.075)
+            colors[bk] = hx(fill)
+            colors[bk.replace('Background', 'Foreground').replace('.background', '.foreground')] = hx(
+                away(text, fill, LEGIBLE + TERM_MARGIN))
+
+
+def dark_workbench(colors: dict, t: dict) -> None:
+    # 侧栏、标题和输入框会继承全局 foreground, 只压 editor.foreground 仍会留下近白字.
+    fg = t['fg']
+    for key, value in colors.items():
+        if not key.lower().endswith('foreground') and key != 'chat.thinkingShimmer':
+            continue
+        if key.startswith(('terminal', 'editorCursor')):
+            continue
+        rgb, alpha = parse(value)
+        actual = blend(rgb, t['bg'], int(alpha, 16) / 255) if alpha else rgb
+        if lum(actual) > lum(fg) and oklch(rgb)[1] <= DARK_GRAY_CHROMA:
+            colors[key] = hx(fg)
+    for key in ('sideBarTitle.foreground', 'sideBarSectionHeader.foreground',
+                'input.foreground', 'list.hoverForeground', 'breadcrumb.foreground'):
+        if key not in colors:
+            colors[key] = hx(fg)
+    # 给灰字留出空间, 避免分层修正重新提亮文字.
+    for bk in ('button.secondaryBackground', 'statusBar.debuggingBackground',
+               'statusBarItem.warningBackground', 'statusBarItem.errorBackground', 'chat.avatarBackground'):
+        fk = bk.replace('Background', 'Foreground').replace('.background', '.foreground')
+        if bk not in colors and fk not in colors:
+            continue
+        bg = levels.under(colors, bk, t)
+        ink = levels.under(colors, fk, t) if fk in colors else fg
+        if lum(ink) > lum(bg):
+            goal = 5.3 if bk.startswith('button.') else 4.65
+            if cr(ink, bg) < goal:
+                colors[bk] = hx(away(bg, ink, goal))
+
+
 def transform(t: dict, src: dict) -> dict:
+    if on('reading'):
+        t = reading_palette(t)
     m = Mapper(t, src)
     colors = {}
     for k, v in src['colors'].items():
-        out = m.token(v) if k.startswith(TEXT_ON_CODE) else m.ui(v)
+        out = m.token(v) if k.startswith(TEXT_ON_CODE) else m.ui(v, background=k.lower().endswith('background'))
         if out is not None:
             colors[k] = out
     # 编辑区底色 / 正文 / 光标, 终端选区与 16 色按 themes.py 的结果写回; 与补全段产物相同的不动(保留原写法)
     put = lambda k, c: colors.__setitem__(k, hx(c)) if parse(colors.get(k)) is None or hx(opaque(colors, k, t['bg'])) != hx(c) else None
-    # 底色没有步骤会改, 只写回正文与光标
+    if on('reading'):
+        put('editor.background', t['bg'])
+        put('terminal.background', t['term_bg'])
+        put('terminal.foreground', t['term_fg'])
+        if t['dark']:
+            dark_workbench(colors, t)
+        workbench_states(colors, t)
     for k, c in (('editor.foreground', t['fg']), ('editorCursor.foreground', t['cursor'])):
         put(k, c)
     if t.get('sel_changed'):
@@ -363,6 +564,8 @@ def transform(t: dict, src: dict) -> dict:
             if c is not None and cr(c, tbg) < LEGIBLE + TERM_MARGIN:
                 colors[k] = hx(fit(c, tbg, lo=LEGIBLE + TERM_MARGIN))
 
+    if on('vision'):
+        vision_tune.workbench(colors, t['bg'], t['fg'])
     highlight_text_floor(colors, t)
     if on('find_order'):
         find_order(colors, t)
@@ -370,7 +573,10 @@ def transform(t: dict, src: dict) -> dict:
         white_cap(colors)
     # 分层门槛: 界面文字, 徽标 / 按钮 / 列表选中行上的字, 焦点描边, 占位字等的下限; 放在选区之前, 选区按调整后的输入框字色求
     if on('level_floor'):
-        levels.fix(colors, t, (WHITE_L - 0.01, WHITE_C) if on('white_cap') and t['dark'] else None)
+        cap = (WHITE_L - 0.01, WHITE_C) if on('white_cap') and t['dark'] else None
+        if on('reading') and t['dark']:
+            cap = (0.81, DARK_GRAY_CHROMA)
+        levels.fix(colors, t, cap)
     # 输入框底色与文字在前面几步还会调整, 选区放到它们之后求
     if on('selections'):
         selections(colors, t)
@@ -394,7 +600,11 @@ def transform(t: dict, src: dict) -> dict:
             semantic[k] = cap(v) if isinstance(v, str) else dict(v, foreground=cap(v['foreground'])) if isinstance(v, dict) and v.get('foreground') else v
     if on('syntax_separate'):
         rules = separate.fix(rules, src, t, is_comment_rule)
+    if on('reading'):
+        rules = fill_scopes(rules, hx(t['fg'])) + rules
     conform(colors, rules, semantic, t)
+    if on('reading') and on('selections'):
+        selected_text_floor(colors, rules, semantic)
     return dict(colors=dict(sorted(colors.items())), tokenColors=rules, semanticTokenColors=semantic)
 
 
@@ -415,6 +625,13 @@ def source_rules(src: dict, m: 'Mapper') -> list[dict]:
         st = r.get('settings')
         if isinstance(st, dict) and st.get('foreground'):
             v = m.token(st['foreground'], comment=is_comment_rule(r))
+            if v and on('reading'):
+                scopes = scopes_of(r)
+                bg = m.t['bg']
+                if 'comment' in scopes and bg == m.t['term_bg']:
+                    v = hx(m.t['ansi']['BrightBlack'])
+                elif any(s.startswith(MARKUP_SCOPES) for s in scopes):
+                    v = hx(toward_bg(tune(v, bg, MARKUP_CAP, LEGIBLE + TERM_MARGIN), bg, MARKUP_MAX))
             # 非 hex 的写法(如 inherit)VS Code 不认, 按 schema 丢掉
             if v:
                 st['foreground'] = v

@@ -5,45 +5,29 @@
 # 主题门禁打分: 范围(终端 / 编辑区 / 界面) x 清晰维度, 综合分按 终端 2 : 编辑区 2 : 界面 1 加权(规则见 comfort.py);
 # 支持 Terminal.app 的 .terminal(只有终端范围)与 VS Code 颜色主题 .json.
 # 用法: uv run tools/check/metrics.py [--check] [--detail] <文件>...
-#   --check: 门禁只看清晰维度里有对应看不清类调色步骤(tools/gen/steps.py)的子指标, 口径取该步骤的目标(CLEAR_GATE), 任一受检主题越过时退出码 1;
-#            VS Code 主题另须符合 vscode://schemas/color-theme. 其余清晰子指标, 串色, 角色 / 终端色差, 硬编码默认色覆盖与常用 scope 着色只作报告
-#            (第一目标是还原原主题, 原主题本来如此的不判不达标). --strict 为旧参数, 与 --check 相同.
+#   --check: 逐项检查清晰度限值与分层门槛, VS Code 另查列表状态、按钮、Markdown、规范与覆盖率. --strict 与 --check 相同.
 #   --detail: 逐主题列出 3 格(清晰 x 范围)的子指标取值与得分, 以及诊断: 语法色同彩度 / 同对比度占比(压平),
 #             与原主题相比的色相偏移和饱和度损失(保真度, 仅本仓库主题).
 import json, os, plistlib, re, sys
 
 sys.dont_write_bytecode = True  # 不在 tools/ 下留 __pycache__
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', d) for d in ('lib', 'gen', 'check', 'lab')]
-from colorlib import Rgb, blend, cr, h, oklch, sat
-from comfort import DIM_NAMES, DIMS, MAIN_ROLES, NAMES, SCOPE_NAMES, SCOPES, rate
+from colorlib import Rgb, blend, cr, h, lum, oklch, sat
+from comfort import DIM_NAMES, DIMS, MAIN_ROLES, NAMES, SCOPE_NAMES, SCOPES, UI_PAIRS, rate
+from comfort import LIST_STATES, MARKUP_CAP, MARKUP_MAX, MARKUP_SCOPES
+from comfort import HIGHLIGHT_TEXT_MIN, selection_inks, selection_contrast
 from schema import HEX, problems as schema_problems
 from coverage import missing as coverage_missing
-from gen_vscode import REGISTRY as REGISTRY_PATH, is_comment_rule
+from gen_vscode import REGISTRY as REGISTRY_PATH, is_comment_rule, scopes_of
 from steps import on
 from themefile import load, parse_alpha
+from vision import ANSI_PAIRS, CVD_TARGET, separation
 import levels
 
 # VS Code 注册表里默认值硬编码的键; 主题不定义它们时界面落到与主题无关的颜色, 受检主题必须全部覆盖
 REGISTRY = json.load(open(REGISTRY_PATH, encoding='utf-8'))['colors'] if os.path.exists(REGISTRY_PATH) else None
 
 ANSI = ['Black', 'Red', 'Green', 'Yellow', 'Blue', 'Magenta', 'Cyan', 'White']
-
-# 界面上的文字与其底色, 及对比度下限(非活动的图标 / 标签本就该淡一档, 下限 3.0): 清晰维度 界面文字 取其中下限 4.5 的配对评级
-UI_PAIRS = [
-    ('editorLineNumber.foreground', 'editor.background', 2.2),
-    ('sideBar.foreground', 'sideBar.background', 4.5),
-    ('tab.activeForeground', 'tab.activeBackground', 4.5),
-    ('tab.inactiveForeground', 'tab.inactiveBackground', 3.0),
-    ('statusBar.foreground', 'statusBar.background', 4.5),
-    ('activityBar.foreground', 'activityBar.background', 4.5),
-    ('activityBar.inactiveForeground', 'activityBar.background', 3.0),
-    ('sideBarTitle.foreground', 'sideBar.background', 4.5),
-    ('sideBarSectionHeader.foreground', 'sideBarSectionHeader.background', 4.5),
-    ('titleBar.activeForeground', 'titleBar.activeBackground', 4.5),
-    # 没有定义 sideBar.foreground 的主题(如 Ayu)文件树用通用前景色
-    ('foreground', 'sideBar.background', 4.5),
-]
-
 
 def _ansi_stats(pal: list[Rgb], bg: Rgb) -> dict:
     col, bcol = pal[1:7], pal[9:15]
@@ -137,6 +121,12 @@ def from_vscode(path: str) -> dict:
                    pal=pal, term_bg=tbg, term_fg=col('terminal.foreground', tbg) or fg, term_sel=sel, term_sel_inactive=sel_in)
     else:
         out.update(term_accent=None, badge=None, chroma=out['syn_chroma'])
+    out['selected_text'] = {}
+    for area in ('editor', 'terminal'):
+        fill = col(area + '.selectionBackground', col(area + '.background') or bg)
+        if fill:
+            inks = selection_inks(c, out['rules'], t.get('semanticTokenColors') or {}, area)
+            out['selected_text'][area] = selection_contrast(inks, fill)
     return out
 
 
@@ -205,6 +195,52 @@ def level_gate(f: str) -> list[str]:
     return [f'分层门禁 {len(bad)} 处, 例: ' + '; '.join(bad[:3])] if bad else []
 
 
+def reading_gate(m: dict) -> list[str]:
+    if m['kind'] != 'vscode' or not on('reading'):
+        return []
+    c, issues = m['colors'], []
+    if on('vision') and m.get('pal'):
+        for left, right in ANSI_PAIRS:
+            gap = separation(h(c['terminal.ansi' + left]), h(c['terminal.ansi' + right]))
+            if gap < CVD_TARGET:
+                issues.append(f'ANSI {left}/{right} 色觉模拟最小色差 {gap:.2f} < {CVD_TARGET:g}')
+    for area, ratio in m['selected_text'].items():
+        if ratio < HIGHLIGHT_TEXT_MIN:
+            issues.append(f'{area} 选区文字最低对比度 {ratio:.2f} < {HIGHLIGHT_TEXT_MIN}')
+        base = levels.under(c, area + '.background', m)
+        fill = _parse(c[area + '.selectionBackground'], base)
+        min_visible = 1.3 if area == 'terminal' else 1.25
+        if cr(fill, base) < min_visible:
+            issues.append(f'{area} 选区与底色的对比度 {cr(fill, base):.2f} < {min_visible}')
+    side = levels.under(c, 'sideBar.background', m)
+    for state, target in LIST_STATES.items():
+        key = 'list.' + state
+        bg, fg = c.get(key + 'Background'), c.get(key + 'Foreground')
+        if not bg or not fg:
+            issues.append(f'{key} 缺少底色或文字色')
+            continue
+        fill = _parse(bg, side)
+        ratio = cr(fill, side)
+        if (lum(fill) > lum(side)) != m['dark'] or abs(ratio - target) > 0.04:
+            issues.append(f'{key} 与侧栏的明暗方向或层级不符: {ratio:.2f}, 目标 {target}')
+        if cr(_parse(fg, fill), fill) < 4.5:
+            issues.append(f'{key} 文字对比度低于 4.5')
+    if m['dark']:
+        for base, (_, hover) in levels.button_groups().items():
+            if base not in c or not levels.primary_button(base):
+                continue
+            for key in (base, hover):
+                if not levels.BUTTON_SURFACE_MIN < cr(levels.under(c, key, m), side) < levels.BUTTON_SURFACE_MAX:
+                    issues.append(f'{key} 与侧栏的亮度差越界')
+    for rule in m['rules']:
+        color = rule['settings'].get('foreground')
+        if color and any(s.startswith(MARKUP_SCOPES) for s in scopes_of(rule)):
+            rgb = _parse(color, m['bg'])
+            if oklch(rgb)[1] > MARKUP_CAP + 0.002 or not 4.5 <= cr(rgb, m['bg']) <= MARKUP_MAX + CLEAR_TOL:
+                issues.append(f"Markdown {rule.get('name', '')} 亮度或彩度越界: {color}")
+    return issues
+
+
 def main() -> int:
     check = '--check' in sys.argv or '--strict' in sys.argv
     detail = '--detail' in sys.argv
@@ -224,7 +260,7 @@ def main() -> int:
             why.append(f"不符合 vscode://schemas/color-theme {len(m['schema'])} 处, 例: {'; '.join(m['schema'][:3])}")
         if m.get('scopes'):
             why.append(f"常用 scope 未着色 {len(m['scopes'])} 个: {', '.join(m['scopes'])}")
-        gate = clear_gate(r) + level_gate(f) + ([f"不符合 vscode://schemas/color-theme {len(m['schema'])} 处, 例: {'; '.join(m['schema'][:3])}"] if m.get('schema') else [])
+        gate = why + clear_gate(r) + level_gate(f) + reading_gate(m)
         if check and gate:
             failed.append((f, gate))
         rows.append((name, f, m, r))
@@ -252,6 +288,7 @@ def main() -> int:
                     parts = [f"{NAMES[k]} {v:.3g} {x:.0f}{'' if x >= 60 else '×'}" for k, (v, x) in c['subs'].items()]
                     print(f"    {SCOPE_NAMES[s]:3} {DIM_NAMES[d]:4} {c['score']:>3}: " + ' | '.join(parts))
             notes = []
+            notes += [f'{area} 选区字最低 {ratio:.2f}' for area, ratio in m.get('selected_text', {}).items()]
             for k, label in (('same_chroma', '同彩度'), ('same_cr', '同对比度')):
                 v = r['diag'].get(k)
                 if v is not None:

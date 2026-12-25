@@ -1,7 +1,7 @@
 {
-	"vscodeVersion": "1.141.2",
-	"count": 994,
-	"ok": 993,
+	"vscodeVersion": "1.151.1",
+	"count": 1019,
+	"ok": 1018,
 	"failed": {},
 	"colors": {
 		"actionBar.toggledBackground": {
@@ -316,6 +316,18 @@
 			"deprecationMessage": null,
 			"source": "workbench"
 		},
+		"agentSessionNeedsInput.foreground": {
+			"description": "Foreground color of agent session indicators that need input, including row markers in high contrast themes.",
+			"defaults": {
+				"dark": "list.warningForeground",
+				"light": "#B36B00",
+				"hcDark": "editorWarning.foreground",
+				"hcLight": "#806600"
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
 		"agentSessionReadIndicator.foreground": {
 			"description": "Foreground color for the read indicator in an agent session.",
 			"defaults": {
@@ -376,6 +388,30 @@
 			"deprecationMessage": null,
 			"source": "workbench"
 		},
+		"agentsActivityBar.background": {
+			"description": "Background color of the docked Session Activity Bar in the Agents window.",
+			"defaults": {
+				"dark": "#00000000",
+				"light": "#00000000",
+				"hcDark": "#00000000",
+				"hcLight": "#00000000"
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
+		"agentsActivityBar.border": {
+			"description": "Border color of the docked Session Activity Bar in the Agents window.",
+			"defaults": {
+				"dark": "#00000000",
+				"light": "#00000000",
+				"hcDark": "#00000000",
+				"hcLight": "#00000000"
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
 		"agentsBadge.background": {
 			"description": "Background color of badges in the agent sessions window.",
 			"defaults": {
@@ -407,6 +443,66 @@
 				"light": "agentsPanel.border",
 				"hcDark": "agentsPanel.border",
 				"hcLight": "agentsPanel.border"
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
+		"agentsCIBanner.border": {
+			"description": "Border color of the banner shown above the chat input when a pull request has failing checks. Its background is a tint of this color.",
+			"defaults": {
+				"dark": "#D18616",
+				"light": "#B35900",
+				"hcDark": "#FFB86C",
+				"hcLight": "#8F3F00"
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
+		"agentsCIBanner.buttonBackground": {
+			"description": "Background color of the primary action, such as Fix Checks, in the banner shown when a pull request has failing checks.",
+			"defaults": {
+				"dark": "#B35900",
+				"light": "#B35900",
+				"hcDark": "#FFB86C",
+				"hcLight": "#8F3F00"
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
+		"agentsCIBanner.buttonForeground": {
+			"description": "Foreground color of the primary action, such as Fix Checks, in the banner shown when a pull request has failing checks.",
+			"defaults": {
+				"dark": "#FFFFFF",
+				"light": "#FFFFFF",
+				"hcDark": "#000000",
+				"hcLight": "#FFFFFF"
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
+		"agentsCIBanner.buttonHoverBackground": {
+			"description": "Background color of the primary action, such as Fix Checks, when hovered in the banner shown when a pull request has failing checks.",
+			"defaults": {
+				"dark": "#9E4A00",
+				"light": "#9E4A00",
+				"hcDark": "#F0A050",
+				"hcLight": "#A04A00"
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
+		"agentsCIBanner.iconForeground": {
+			"description": "Icon color of the banner shown above the chat input when a pull request has failing checks.",
+			"defaults": {
+				"dark": "agentsCIBanner.border",
+				"light": "agentsCIBanner.border",
+				"hcDark": "agentsCIBanner.border",
+				"hcLight": "agentsCIBanner.border"
 			},
 			"needsTransparency": false,
 			"deprecationMessage": null,
@@ -643,10 +739,10 @@
 		"agentsVoice.speakingBackground": {
 			"description": "Background color for the speaking voice state row highlight",
 			"defaults": {
-				"dark": "#A371F714",
-				"light": "#8250DF14",
-				"hcDark": "#D2A8FF14",
-				"hcLight": "#6639BA14"
+				"dark": "transparent(agentsVoice.speakingForeground, 0.08)",
+				"light": "transparent(agentsVoice.speakingForeground, 0.08)",
+				"hcDark": "transparent(agentsVoice.speakingForeground, 0.08)",
+				"hcLight": "transparent(agentsVoice.speakingForeground, 0.08)"
 			},
 			"needsTransparency": false,
 			"deprecationMessage": null,
@@ -655,10 +751,22 @@
 		"agentsVoice.speakingForeground": {
 			"description": "Color for the speaking/active voice state indicator",
 			"defaults": {
-				"dark": "#A371F7",
-				"light": "#8250DF",
-				"hcDark": "#D2A8FF",
-				"hcLight": "#6639BA"
+				"dark": "charts.blue",
+				"light": "charts.blue",
+				"hcDark": "charts.blue",
+				"hcLight": "charts.blue"
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
+		"agentsWindowGraphic.orange": {
+			"description": "Orange used for a project and for code in the graphic that explains the Agents window on the Welcome page.",
+			"defaults": {
+				"dark": "#D18616",
+				"light": "#C26E00",
+				"hcDark": "#FFB04D",
+				"hcLight": "#A34D00"
 			},
 			"needsTransparency": false,
 			"deprecationMessage": null,
@@ -897,8 +1005,8 @@
 			"defaults": {
 				"dark": "transparent(button.foreground, 0.4)",
 				"light": "transparent(button.foreground, 0.4)",
-				"hcDark": "transparent(button.foreground, 0.4)",
-				"hcLight": "transparent(button.foreground, 0.4)"
+				"hcDark": "contrastBorder",
+				"hcLight": "contrastBorder"
 			},
 			"needsTransparency": false,
 			"deprecationMessage": null,
@@ -991,10 +1099,10 @@
 		"charts.orange": {
 			"description": "The orange color used in chart visualizations.",
 			"defaults": {
-				"dark": "minimap.findMatchHighlight",
-				"light": "minimap.findMatchHighlight",
-				"hcDark": "minimap.findMatchHighlight",
-				"hcLight": "minimap.findMatchHighlight"
+				"dark": "#D18616",
+				"light": "#D18616",
+				"hcDark": "#AB5A00",
+				"hcLight": "#0F4A85"
 			},
 			"needsTransparency": false,
 			"deprecationMessage": null,
@@ -1117,6 +1225,30 @@
 				"hcLight": "#EA5C0055"
 			},
 			"needsTransparency": true,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
+		"chat.fusionBadgeGradientEnd": {
+			"description": "End color of the gradient border of the Copilot Fusion badge (discount or Recommended) in the model picker.",
+			"defaults": {
+				"dark": "#A685F3",
+				"light": "#A685F3",
+				"hcDark": "#00000000",
+				"hcLight": "#00000000"
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
+		"chat.fusionBadgeGradientStart": {
+			"description": "Start color of the gradient border of the Copilot Fusion badge (discount or Recommended) in the model picker.",
+			"defaults": {
+				"dark": "#94F6ED",
+				"light": "#94F6ED",
+				"hcDark": "#00000000",
+				"hcLight": "#00000000"
+			},
+			"needsTransparency": false,
 			"deprecationMessage": null,
 			"source": "workbench"
 		},
@@ -1265,7 +1397,7 @@
 			"source": "workbench"
 		},
 		"chat.sessionStateIndicator.needsInputBorder": {
-			"description": "Border color of a Chat Editor that needs user input.",
+			"description": "Border color of a Chat Editor that needs attention.",
 			"defaults": {
 				"dark": "errorForeground",
 				"light": "errorForeground",
@@ -1337,7 +1469,7 @@
 			"source": "workbench"
 		},
 		"chat.voiceGlowBaseColor": {
-			"description": "Base accent the Voice Mode ambient glow is derived from. The listening and speaking glows are hue-shifted from this color.",
+			"description": "Base accent for the connected Voice Mode ambient glow.",
 			"defaults": {
 				"dark": "focusBorder",
 				"light": "focusBorder",
@@ -1349,7 +1481,7 @@
 			"source": "workbench"
 		},
 		"chat.voiceListeningGlow": {
-			"description": "Accent color of the Voice Mode glow while listening. Derived from chat.voiceGlowBaseColor when unset.",
+			"description": "Accent color of the Voice Mode glow while connected, including listening and speaking. Derived from chat.voiceGlowBaseColor when unset.",
 			"defaults": {
 				"dark": null,
 				"light": null,
@@ -1361,7 +1493,7 @@
 			"source": "workbench"
 		},
 		"chat.voiceSpeakingGlow": {
-			"description": "Accent color of the Voice Mode glow while the agent is speaking. Derived from chat.voiceGlowBaseColor when unset.",
+			"description": "Unused speaking accent color.",
 			"defaults": {
 				"dark": null,
 				"light": null,
@@ -1369,7 +1501,7 @@
 				"hcLight": null
 			},
 			"needsTransparency": true,
-			"deprecationMessage": null,
+			"deprecationMessage": "This color is no longer used. Use 'chat.voiceListeningGlow' to customize the connected Voice Mode glow.",
 			"source": "workbench"
 		},
 		"chat.workingProgressInsidersIconForeground": {
@@ -1612,6 +1744,78 @@
 			"deprecationMessage": null,
 			"source": "workbench"
 		},
+		"confetti.color1": {
+			"description": "The first color used in confetti animations.",
+			"defaults": {
+				"dark": "charts.red",
+				"light": "charts.red",
+				"hcDark": "charts.red",
+				"hcLight": "charts.red"
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
+		"confetti.color2": {
+			"description": "The second color used in confetti animations.",
+			"defaults": {
+				"dark": "charts.orange",
+				"light": "charts.orange",
+				"hcDark": "charts.orange",
+				"hcLight": "charts.orange"
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
+		"confetti.color3": {
+			"description": "The third color used in confetti animations.",
+			"defaults": {
+				"dark": "charts.yellow",
+				"light": "charts.yellow",
+				"hcDark": "charts.yellow",
+				"hcLight": "charts.yellow"
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
+		"confetti.color4": {
+			"description": "The fourth color used in confetti animations.",
+			"defaults": {
+				"dark": "charts.green",
+				"light": "charts.green",
+				"hcDark": "charts.green",
+				"hcLight": "charts.green"
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
+		"confetti.color5": {
+			"description": "The fifth color used in confetti animations.",
+			"defaults": {
+				"dark": "charts.blue",
+				"light": "charts.blue",
+				"hcDark": "charts.blue",
+				"hcLight": "charts.blue"
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
+		"confetti.color6": {
+			"description": "The sixth color used in confetti animations.",
+			"defaults": {
+				"dark": "charts.purple",
+				"light": "charts.purple",
+				"hcDark": "charts.purple",
+				"hcLight": "charts.purple"
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
 		"contrastActiveBorder": {
 			"description": "An extra border around active elements to separate them from others for greater contrast.",
 			"defaults": {
@@ -1651,8 +1855,8 @@
 		"debugConsole.infoForeground": {
 			"description": "Foreground color for info messages in debug REPL console.",
 			"defaults": {
-				"dark": "editorInfo.foreground",
-				"light": "editorInfo.foreground",
+				"dark": "withoutOverrides(editorInfo.foreground)",
+				"light": "withoutOverrides(editorInfo.foreground)",
 				"hcDark": "foreground",
 				"hcLight": "foreground"
 			},
@@ -1675,10 +1879,10 @@
 		"debugConsole.warningForeground": {
 			"description": "Foreground color for warning messages in debug REPL console.",
 			"defaults": {
-				"dark": "editorWarning.foreground",
-				"light": "editorWarning.foreground",
+				"dark": "withoutOverrides(editorWarning.foreground)",
+				"light": "withoutOverrides(editorWarning.foreground)",
 				"hcDark": "#008000",
-				"hcLight": "editorWarning.foreground"
+				"hcLight": "withoutOverrides(editorWarning.foreground)"
 			},
 			"needsTransparency": false,
 			"deprecationMessage": null,
@@ -2397,8 +2601,8 @@
 			"defaults": {
 				"dark": "#515C6A",
 				"light": "#A8AC94",
-				"hcDark": null,
-				"hcLight": null
+				"hcDark": "opaque(transparent(contrastActiveBorder, 0.6), editor.background)",
+				"hcLight": "opaque(transparent(contrastActiveBorder, 0.69), editor.background)"
 			},
 			"needsTransparency": false,
 			"deprecationMessage": null,
@@ -2421,8 +2625,8 @@
 			"defaults": {
 				"dark": null,
 				"light": null,
-				"hcDark": null,
-				"hcLight": null
+				"hcDark": "#FFFFFF",
+				"hcLight": "#000000"
 			},
 			"needsTransparency": false,
 			"deprecationMessage": null,
@@ -2433,8 +2637,8 @@
 			"defaults": {
 				"dark": "#EA5C0055",
 				"light": "#EA5C0055",
-				"hcDark": null,
-				"hcLight": null
+				"hcDark": "transparent(contrastActiveBorder, 0.35)",
+				"hcLight": "transparent(contrastActiveBorder, 0.35)"
 			},
 			"needsTransparency": true,
 			"deprecationMessage": null,
@@ -2457,10 +2661,10 @@
 			"defaults": {
 				"dark": null,
 				"light": null,
-				"hcDark": null,
-				"hcLight": null
+				"hcDark": "#FFFFFF",
+				"hcLight": "#000000"
 			},
-			"needsTransparency": true,
+			"needsTransparency": false,
 			"deprecationMessage": null,
 			"source": "workbench"
 		},
@@ -3232,6 +3436,18 @@
 			"deprecationMessage": null,
 			"source": "workbench"
 		},
+		"editorCommentsWidget.rangeBorder": {
+			"description": "Color of the outline around the code that a floating comment thread is about, and of the line connecting the thread to that code, when the thread is neither resolved nor unresolved.",
+			"defaults": {
+				"dark": "editorCommentsWidget.unresolvedBorder",
+				"light": "editorCommentsWidget.unresolvedBorder",
+				"hcDark": "editorCommentsWidget.unresolvedBorder",
+				"hcLight": "editorCommentsWidget.unresolvedBorder"
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
 		"editorCommentsWidget.replyInputBackground": {
 			"description": "Background color for comment reply input box.",
 			"defaults": {
@@ -3461,7 +3677,7 @@
 			"source": "workbench"
 		},
 		"editorGroupHeader.connectedTabsBackground": {
-			"description": "Background color of connected tabs in editor group title headers. Editor groups are the containers of editors.",
+			"description": "Background color of connected tab strips in editor group and pane headers when the modern UI is enabled.",
 			"defaults": {
 				"dark": "editorGroupHeader.tabsBackground",
 				"light": "editorGroupHeader.tabsBackground",
@@ -3743,6 +3959,18 @@
 				"light": "list.highlightForeground",
 				"hcDark": "list.highlightForeground",
 				"hcLight": "list.highlightForeground"
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
+		"editorHoverWidget.linkForeground": {
+			"description": "Foreground color of links in hovers. When not set, the text link colors are used.",
+			"defaults": {
+				"dark": null,
+				"light": null,
+				"hcDark": null,
+				"hcLight": null
 			},
 			"needsTransparency": false,
 			"deprecationMessage": null,
@@ -4276,6 +4504,18 @@
 			"deprecationMessage": null,
 			"source": "workbench"
 		},
+		"editorOverviewRuler.agentFeedbackForeground": {
+			"description": "Editor overview ruler decoration color for agent feedback. This color should be opaque.",
+			"defaults": {
+				"dark": "editorOverviewRuler.infoForeground",
+				"light": "editorOverviewRuler.infoForeground",
+				"hcDark": "editorOverviewRuler.infoForeground",
+				"hcLight": "editorOverviewRuler.infoForeground"
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
 		"editorOverviewRuler.background": {
 			"description": "Background color of the editor overview ruler.",
 			"defaults": {
@@ -4651,8 +4891,8 @@
 		"editorSuggestWidget.focusHighlightForeground": {
 			"description": "Color of the match highlights in the suggest widget when an item is focused.",
 			"defaults": {
-				"dark": "list.focusHighlightForeground",
-				"light": "list.focusHighlightForeground",
+				"dark": "ifDefinedThenElse(editorSuggestWidget.selectedBackground, list.focusHighlightForeground, quickInputList.focusHighlightForeground)",
+				"light": "ifDefinedThenElse(editorSuggestWidget.selectedBackground, list.focusHighlightForeground, quickInputList.focusHighlightForeground)",
 				"hcDark": "editorSuggestWidget.selectedForeground",
 				"hcLight": "editorSuggestWidget.selectedForeground"
 			},
@@ -6749,12 +6989,12 @@
 			"source": "workbench"
 		},
 		"minimap.findMatchHighlight": {
-			"description": "Minimap marker color for find matches.",
+			"description": "Minimap marker color for find matches. In light and dark themes, the default uses the overview ruler search match color at 80% opacity.",
 			"defaults": {
-				"dark": "editor.findMatchHighlightBackground",
-				"light": "editor.findMatchHighlightBackground",
-				"hcDark": "editor.findMatchHighlightBackground",
-				"hcLight": "editor.findMatchHighlightBackground"
+				"dark": "withOpacity(editorOverviewRuler.findMatchForeground, 0.8)",
+				"light": "withOpacity(editorOverviewRuler.findMatchForeground, 0.8)",
+				"hcDark": "editor.findMatchHighlightBorder",
+				"hcLight": "editor.findMatchHighlightBorder"
 			},
 			"needsTransparency": true,
 			"deprecationMessage": null,
@@ -7163,6 +7403,42 @@
 				"light": "transparent(foreground, 0.4)",
 				"hcDark": "foreground",
 				"hcLight": "foreground"
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
+		"modernSideBar.background": {
+			"description": "Background color of the primary and secondary side bar surfaces when the modern UI is enabled.",
+			"defaults": {
+				"dark": null,
+				"light": null,
+				"hcDark": null,
+				"hcLight": null
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
+		"modernSideBar.border": {
+			"description": "Border color of the primary and secondary side bar surfaces when the modern UI is enabled.",
+			"defaults": {
+				"dark": null,
+				"light": null,
+				"hcDark": null,
+				"hcLight": null
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
+		"modernSideBar.foreground": {
+			"description": "Foreground color of the primary and secondary side bar surfaces when the modern UI is enabled.",
+			"defaults": {
+				"dark": null,
+				"light": null,
+				"hcDark": null,
+				"hcLight": null
 			},
 			"needsTransparency": false,
 			"deprecationMessage": null,
@@ -7895,6 +8171,18 @@
 				"light": null,
 				"hcDark": "panel.border",
 				"hcLight": "panel.border"
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
+		"panelTitle.connectedTabsBorder": {
+			"description": "Border color of connected panel tabs when the modern UI is enabled.",
+			"defaults": {
+				"dark": null,
+				"light": null,
+				"hcDark": null,
+				"hcLight": null
 			},
 			"needsTransparency": false,
 			"deprecationMessage": null,
@@ -9124,6 +9412,18 @@
 			"deprecationMessage": null,
 			"source": "workbench"
 		},
+		"sideBarTitle.connectedTabsBorder": {
+			"description": "Border color of connected tabs in the primary and secondary side bars when the modern UI is enabled.",
+			"defaults": {
+				"dark": null,
+				"light": null,
+				"hcDark": null,
+				"hcLight": null
+			},
+			"needsTransparency": false,
+			"deprecationMessage": null,
+			"source": "workbench"
+		},
 		"sideBarTitle.foreground": {
 			"description": "Side bar title foreground color. The side bar is the container for views like explorer and search.",
 			"defaults": {
@@ -10121,7 +10421,7 @@
 			"source": "workbench"
 		},
 		"tab.divider": {
-			"description": "Color of dividers between editor tabs.",
+			"description": "Color of dividers between tabs.",
 			"defaults": {
 				"dark": "tab.border",
 				"light": "tab.border",

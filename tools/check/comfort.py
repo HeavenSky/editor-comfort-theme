@@ -6,6 +6,26 @@
 # 鲜艳柔和 / 防疲劳 / 护眼 / 防蓝光 四个维度是 v0.0.3 舒适度重调时期的口径, 与"保留原主题亮度与饱和度"相反, 已删除.
 from colorlib import Rgb, blend, cr, de2000, h, hue_deg, hue_in, lum, oklch
 
+# 界面上的文字与其底色, 及对比度下限(非活动的图标 / 标签本就该淡一档, 下限 3.0): 清晰维度 界面文字 取其中下限 4.5 的配对评级
+UI_PAIRS = [
+    ('editorLineNumber.foreground', 'editor.background', 2.2),
+    ('sideBar.foreground', 'sideBar.background', 4.5),
+    ('tab.activeForeground', 'tab.activeBackground', 4.5),
+    ('tab.inactiveForeground', 'tab.inactiveBackground', 3.0),
+    ('statusBar.foreground', 'statusBar.background', 4.5),
+    ('activityBar.foreground', 'activityBar.background', 4.5),
+    ('activityBar.inactiveForeground', 'activityBar.background', 3.0),
+    ('sideBarTitle.foreground', 'sideBar.background', 4.5),
+    ('sideBarSectionHeader.foreground', 'sideBarSectionHeader.background', 4.5),
+    ('titleBar.activeForeground', 'titleBar.activeBackground', 4.5),
+    # 没有定义 sideBar.foreground 的主题(如 Ayu)文件树用通用前景色
+    ('foreground', 'sideBar.background', 4.5),
+]
+LIST_STATES = {'hover': 1.10, 'inactiveSelection': 1.21, 'activeSelection': 1.36, 'focus': 1.36}
+MARKUP_SCOPES = ('markup.heading', 'markup.inline.raw', 'text.html.markdown markup.inline.raw')
+MARKUP_CAP = 0.11
+MARKUP_MAX = 7.2
+
 # 输入框 / 下拉框等控件里输入的字(计入 小块上的字)
 CONTROL_TEXT_PAIRS = [('input.foreground', 'input.background'), ('dropdown.foreground', 'dropdown.background'),
                       ('settings.textInputForeground', 'settings.textInputBackground'),
@@ -146,6 +166,25 @@ def _parse(v: str, under: Rgb) -> Rgb:
 
 def _opaque(colors: dict, keys, bg: Rgb) -> list[Rgb]:
     return [_parse(colors[k], bg) for k in keys if k in colors]
+
+
+def selection_inks(colors: dict, rules: list, semantic: dict, area: str) -> set[str]:
+    override = colors.get(area + '.selectionForeground')
+    if override:
+        return {override}
+    if area == 'terminal':
+        inks = {colors.get('terminal.ansi' + prefix + name) for prefix in ('', 'Bright') for name in TERM_COLORS}
+        inks.add(colors.get('terminal.ansiBrightBlack'))
+    else:
+        styles = [r.get('settings', {}) for r in rules] + list(semantic.values())
+        inks = {v if isinstance(v, str) else v.get('foreground') for v in styles}
+        inks.update(v for k, v in colors.items() if k.startswith('editorBracketHighlight.foreground'))
+    inks.add(colors.get(area + '.foreground') or colors['editor.foreground'])
+    return {v for v in inks if v and not (len(v) == 9 and v.endswith('00'))}
+
+
+def selection_contrast(inks: set[str], fill: Rgb) -> float:
+    return min(cr(_parse(value, fill), fill) for value in inks)
 
 
 def _min_de(cs: list[Rgb]) -> float | None:

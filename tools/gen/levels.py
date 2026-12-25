@@ -9,7 +9,8 @@
 # 只有字可以调到底色的另一侧(深底浅字 <-> 浅底深字), 翻过去时优先取本主题的编辑区底 / 正文; 线条与底色只往底色有余地的一侧调(浅底往暗, 深底往亮), 不反转原设计.
 import json, math, os, re
 
-from colorlib import Rgb, blend, cr, from_oklch, h, hx, lum, oklch
+from colorlib import Rgb, blend, cr, de2000, fit, from_oklch, h, hx, lum, oklch, sat
+from comfort import BADGE_PAIRS
 from themefile import parse_alpha as parse
 
 PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'assets', 'levels.json')
@@ -64,7 +65,8 @@ def _defaults() -> dict:
     global _DEFAULTS
     if _DEFAULTS is None:
         docs = os.path.join(os.path.dirname(PATH), 'vscode', 'color-docs.json')
-        _DEFAULTS = {k: v.get('defaults') or {} for k, v in json.load(open(docs, encoding='utf-8'))['colors'].items()}
+        with open(docs, encoding='utf-8') as f:
+            _DEFAULTS = {k: v.get('defaults') or {} for k, v in json.load(f)['colors'].items()}
     return _DEFAULTS
 
 
@@ -81,7 +83,7 @@ def _q(c: Rgb) -> Rgb:
 
 def resolve(colors: dict, key: str, dark: bool, _depth: int = 0) -> tuple[Rgb, float] | None:
     """键的实际取值: 主题定义了用主题值, 否则按 VS Code 默认值表达式(assets/vscode/color-docs.json)推导; 推导不出返回 None.
-    支持 transparent / opaque / lighten / darken / oneOf / ifDefinedThenElse / mix / lessProminent, 口径同 VS Code colorUtils(每步结果取整到 8 位, 同 Color 存整数 RGBA)."""
+    withOpacity 替换 alpha, transparent 则乘原 alpha. withoutOverrides 读取主题本身的值."""
     p = parse(colors.get(key))
     if p is not None or _depth > 20:
         return p
@@ -124,6 +126,11 @@ def resolve(colors: dict, key: str, dark: bool, _depth: int = 0) -> tuple[Rgb, f
             num = lambda i: float(args[i])
             if fn == 'transparent':
                 return rgb, a * num(1)
+            if fn == 'withOpacity':
+                return rgb, num(1)
+            if fn == 'withoutOverrides':
+                # 此处只有主题色板, 不含用户或临时覆盖.
+                return c
             if fn == 'lessProminent':
                 # 往底色方向推 factor 比例的亮度差(Color.getLighterColor / getDarkerColor), 再乘透明度; 取不到底色时只乘 factor x transparency
                 b = ev(args[1])
@@ -206,6 +213,9 @@ def targets(colors: dict, t: dict) -> list[tuple[str, str, list[str]]]:
         own = re.sub(r'(?i)foreground$', lambda m: 'Background' if m.group(0)[0] == 'F' else 'background', k)
         if own != k and parse(colors.get(own)) is not None:
             unders = [own] + [u for u in unders if u != own]
+        elif own != k and unders and unders[0] in ACCENT_FILLS and resolve(colors, own, lum(t['bg']) < 0.2):
+            # 同色反查可能把按钮底误作输入选项底, 优先使用可解析的控件自身默认底色.
+            unders = [own]
         out.append((k, lv, unders))
     return sorted(out, key=lambda x: (order[x[1][:2]], x[0]))
 
@@ -220,9 +230,122 @@ def same_color(c: Rgb, a: float, bgs: list[Rgb], key: str, level: str) -> bool:
     return de(blend(c, bgs[0], a) if a < 1 else c, bgs[0]) < doc().get('sameColorDE', 1)
 
 
+def button_groups() -> dict[str, tuple[str, str]]:
+    """从注册表找出有常态底色、前景和悬停底色的按钮, 包括容器内嵌的按钮."""
+    keys = _defaults()
+    groups = {}
+    for key in keys:
+        if 'button' not in key.lower() or not key.lower().endswith('foreground'):
+            continue
+        prefix = key[:-len('foreground')]
+        base, hover = ('background', 'hoverBackground') if prefix.endswith('.') else ('Background', 'HoverBackground')
+        if prefix + base in keys and prefix + hover in keys:
+            groups[prefix + base] = (key, prefix + hover)
+    return groups
+
+
+def primary_button(key: str) -> bool:
+    return key in ('button.background', 'extensionButton.prominentBackground') or key.endswith('.buttonBackground')
+
+
+SMALL_TEXT_MIN = 4.5
+HOVER_DE_MIN, HOVER_DE_MAX = 2.0, 10.0
+BUTTON_SURFACE_MIN, BUTTON_SURFACE_MAX = 1.7, 3.0
+BADGE_CHROMA_MAX = 0.055
+ACCENT_FILLS = ('button.background', 'badge.background', 'activityBarBadge.background', 'profileBadge.background')
+LIGHT_INK_THRESHOLD = 4.0
+
+
+def hover_color(bg: Rgb, over: Rgb, fg: tuple[Rgb, float], side: Rgb | None) -> Rgb | None:
+    """优先保持色相、彩度和悬停方向. 明度空间不够时尝试调彩度, 以输出的 8 位通道复核."""
+    L, C, H = oklch(bg)
+    for scale in (1, 0.75, 1.25, 0.5):
+        choices = []
+        for i in range(-32, 33):
+            if not 0 < L + i / 200 < 1:
+                continue
+            candidate = _q(from_oklch(L + i / 200, C * scale, H))
+            if side and not BUTTON_SURFACE_MIN < cr(candidate, side) < BUTTON_SURFACE_MAX:
+                continue
+            if cr(blend(fg[0], candidate, fg[1]), candidate) < SMALL_TEXT_MIN:
+                continue
+            gap = de2000(bg, candidate)
+            if HOVER_DE_MIN <= gap <= HOVER_DE_MAX:
+                reverse = (lum(candidate) - lum(bg)) * (lum(over) - lum(bg)) < 0
+                choices.append((reverse, abs(gap - 5) + 0.2 * de2000(over, candidate), candidate))
+        if choices:
+            return min(choices)[2]
+    return None
+
+
+def small_text(colors: dict, t: dict, *, repair: bool, white_cap: tuple[float, float] | None = None) -> list[str]:
+    # 仅按正文相对明度调色会在蓝底上留下红字. 按实际叠色检查, 包括继承活动栏颜色的徽标.
+    issues = []
+    dark = lum(t['bg']) < 0.2
+    buttons = button_groups()
+    for bk, fk in BADGE_PAIRS + [(k, v[0]) for k, v in buttons.items()]:
+        fg, fill = resolve(colors, fk, dark), resolve(colors, bk, dark)
+        if not fg or not fill:
+            if bk in buttons:
+                issues.append(f'{bk} 或 {fk} 未解析')
+            continue
+        # 透明按钮在侧栏里绘制时, 常态和悬停态须使用相同的实际衬底.
+        backing = under(colors, 'sideBar.background', t) if bk in buttons else t['bg']
+        bg = blend(fill[0], backing, fill[1])
+        ink = blend(fg[0], bg, fg[1])
+        if cr(ink, bg) < SMALL_TEXT_MIN or (bk not in buttons and oklch(ink)[1] > BADGE_CHROMA_MAX):
+            if repair:
+                candidates = (t['bg'], t['fg'], h('#F5F5F5'), h('#191919'), h('#0D0D0D'), h('#FFFFFF'), h('#000000'))
+                ink = next(c for c in candidates if oklch(c)[1] <= BADGE_CHROMA_MAX and cr(c, bg) >= SMALL_TEXT_MIN)
+                # 灰白字过亮时压低色块, 否则补足对比度的步骤会再次把文字推回纯白.
+                if white_cap and oklch(ink)[0] > white_cap[0]:
+                    for i in range(101):
+                        candidate = h(hx(blend(t['bg'], bg, i / 100)))
+                        if cr(t['fg'], candidate) >= SMALL_TEXT_MIN + 0.1:
+                            ink = t['fg']
+                            bg = candidate
+                            colors[bk] = hx(bg)
+                            break
+                colors[fk] = hx(ink)
+                fg = ink, 1.0
+            else:
+                issues.append(f'{fk} 于 {bk}: 对比度 {cr(ink, bg):.2f}, 彩度 {oklch(ink)[1]:.3f}')
+        # 对比度刚好跨过黑白字分界时, 保持强调控件的浅字方向, 调低底色明度.
+        flip = (bk in ACCENT_FILLS or primary_button(bk)) and cr(h('#FFFFFF'), bg) >= LIGHT_INK_THRESHOLD and lum(ink) <= lum(bg)
+        if flip:
+            if not repair:
+                issues.append(f'{fk} 在中深色底上应使用浅字')
+                continue
+            ink = t['fg'] if dark else t['bg']
+            fg = ink, 1.0
+            bg = h(hx(fit(bg, ink, lo=SMALL_TEXT_MIN + 0.15, s=min(sat(bg), 0.8))))
+            colors[bk], colors[fk] = hx(bg), hx(ink)
+        if bk not in buttons:
+            continue
+        hover = buttons[bk][1]
+        hover_fill = resolve(colors, hover, dark)
+        if not hover_fill:
+            issues.append(f'{hover} 未解析')
+            continue
+        over = blend(hover_fill[0], backing, hover_fill[1])
+        ratio = cr(blend(fg[0], over, fg[1]), over)
+        delta = de2000(bg, over)
+        if ratio >= SMALL_TEXT_MIN and HOVER_DE_MIN <= delta <= HOVER_DE_MAX:
+            continue
+        if not repair:
+            issues.append(f'{fk} 于 {hover}: 对比度 {ratio:.2f}, 与常态色差 {delta:.2f}')
+            continue
+        side = under(colors, 'sideBar.background', t) if dark and primary_button(bk) else None
+        candidate = hover_color(bg, over, fg, side)
+        if candidate is None:
+            raise ValueError(f'{hover}: 文字可读性和悬停色差无法同时满足')
+        colors[hover] = hx(candidate)
+    return issues
+
+
 def check(colors: dict, t: dict) -> list[str]:
     """越线项: '键(级) 于 底色键 rd x < 下限' 或 绝对指标不足(留 SLACK 余量); 豁免的不报. 只判第一个(最可靠的)底色键."""
-    base, out = body_dl(colors, t), []
+    base, out = body_dl(colors, t), small_text(colors, t, repair=False)
     for k, lv, unders in targets(colors, t):
         c, a = parse(colors[k])
         bgs = [under(colors, u, t) for u in unders]
@@ -292,4 +415,5 @@ def fix(colors: dict, t: dict, white_cap: tuple[float, float] | None = None) -> 
                 break
         if not done:
             log.append(f'{k}({lv}) {before} 无法达标(明度到头仍不足), 未改')
+    small_text(colors, t, repair=True, white_cap=white_cap)
     return log

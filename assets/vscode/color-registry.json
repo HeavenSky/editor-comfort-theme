@@ -1,5 +1,5 @@
 {
-	"vscodeVersion": "1.141.2",
+	"vscodeVersion": "1.151.1",
 	"semanticSelector": "^(\\w+[-_\\w+]*|\\*)(\\.\\w+[-_\\w+]*)*(:\\w+[-_\\w+]*)?$",
 	"colors": {
 		"actionBar.toggledBackground": {
@@ -158,6 +158,12 @@
 			"transparent": false,
 			"deprecated": false
 		},
+		"agentSessionNeedsInput.foreground": {
+			"dark": null,
+			"light": "#B36B00",
+			"transparent": false,
+			"deprecated": false
+		},
 		"agentSessionReadIndicator.foreground": {
 			"dark": null,
 			"light": null,
@@ -188,6 +194,18 @@
 			"transparent": false,
 			"deprecated": false
 		},
+		"agentsActivityBar.background": {
+			"dark": "#00000000",
+			"light": "#00000000",
+			"transparent": false,
+			"deprecated": false
+		},
+		"agentsActivityBar.border": {
+			"dark": "#00000000",
+			"light": "#00000000",
+			"transparent": false,
+			"deprecated": false
+		},
 		"agentsBadge.background": {
 			"dark": null,
 			"light": null,
@@ -201,6 +219,36 @@
 			"deprecated": false
 		},
 		"agentsBottomPanel.border": {
+			"dark": null,
+			"light": null,
+			"transparent": false,
+			"deprecated": false
+		},
+		"agentsCIBanner.border": {
+			"dark": "#D18616",
+			"light": "#B35900",
+			"transparent": false,
+			"deprecated": false
+		},
+		"agentsCIBanner.buttonBackground": {
+			"dark": "#B35900",
+			"light": "#B35900",
+			"transparent": false,
+			"deprecated": false
+		},
+		"agentsCIBanner.buttonForeground": {
+			"dark": "#FFFFFF",
+			"light": "#FFFFFF",
+			"transparent": false,
+			"deprecated": false
+		},
+		"agentsCIBanner.buttonHoverBackground": {
+			"dark": "#9E4A00",
+			"light": "#9E4A00",
+			"transparent": false,
+			"deprecated": false
+		},
+		"agentsCIBanner.iconForeground": {
 			"dark": null,
 			"light": null,
 			"transparent": false,
@@ -321,14 +369,20 @@
 			"deprecated": false
 		},
 		"agentsVoice.speakingBackground": {
-			"dark": "#A371F714",
-			"light": "#8250DF14",
+			"dark": null,
+			"light": null,
 			"transparent": false,
 			"deprecated": false
 		},
 		"agentsVoice.speakingForeground": {
-			"dark": "#A371F7",
-			"light": "#8250DF",
+			"dark": null,
+			"light": null,
+			"transparent": false,
+			"deprecated": false
+		},
+		"agentsWindowGraphic.orange": {
+			"dark": "#D18616",
+			"light": "#C26E00",
 			"transparent": false,
 			"deprecated": false
 		},
@@ -495,8 +549,8 @@
 			"deprecated": false
 		},
 		"charts.orange": {
-			"dark": null,
-			"light": null,
+			"dark": "#D18616",
+			"light": "#D18616",
 			"transparent": false,
 			"deprecated": false
 		},
@@ -558,6 +612,18 @@
 			"dark": null,
 			"light": null,
 			"transparent": true,
+			"deprecated": false
+		},
+		"chat.fusionBadgeGradientEnd": {
+			"dark": "#A685F3",
+			"light": "#A685F3",
+			"transparent": false,
+			"deprecated": false
+		},
+		"chat.fusionBadgeGradientStart": {
+			"dark": "#94F6ED",
+			"light": "#94F6ED",
+			"transparent": false,
 			"deprecated": false
 		},
 		"chat.inputWorkingBorderColor1": {
@@ -684,7 +750,7 @@
 			"dark": null,
 			"light": null,
 			"transparent": true,
-			"deprecated": false
+			"deprecated": true
 		},
 		"chat.workingProgressInsidersIconForeground": {
 			"dark": "#24BFA5",
@@ -801,6 +867,42 @@
 			"deprecated": false
 		},
 		"commentsView.unresolvedIcon": {
+			"dark": null,
+			"light": null,
+			"transparent": false,
+			"deprecated": false
+		},
+		"confetti.color1": {
+			"dark": null,
+			"light": null,
+			"transparent": false,
+			"deprecated": false
+		},
+		"confetti.color2": {
+			"dark": null,
+			"light": null,
+			"transparent": false,
+			"deprecated": false
+		},
+		"confetti.color3": {
+			"dark": null,
+			"light": null,
+			"transparent": false,
+			"deprecated": false
+		},
+		"confetti.color4": {
+			"dark": null,
+			"light": null,
+			"transparent": false,
+			"deprecated": false
+		},
+		"confetti.color5": {
+			"dark": null,
+			"light": null,
+			"transparent": false,
+			"deprecated": false
+		},
+		"confetti.color6": {
 			"dark": null,
 			"light": null,
 			"transparent": false,
@@ -1229,7 +1331,7 @@
 		"editor.findMatchHighlightForeground": {
 			"dark": null,
 			"light": null,
-			"transparent": true,
+			"transparent": false,
 			"deprecated": false
 		},
 		"editor.findRangeHighlightBackground": {
@@ -1616,6 +1718,12 @@
 			"transparent": false,
 			"deprecated": false
 		},
+		"editorCommentsWidget.rangeBorder": {
+			"dark": null,
+			"light": null,
+			"transparent": false,
+			"deprecated": false
+		},
 		"editorCommentsWidget.replyInputBackground": {
 			"dark": null,
 			"light": null,
@@ -1869,6 +1977,12 @@
 			"deprecated": false
 		},
 		"editorHoverWidget.highlightForeground": {
+			"dark": null,
+			"light": null,
+			"transparent": false,
+			"deprecated": false
+		},
+		"editorHoverWidget.linkForeground": {
 			"dark": null,
 			"light": null,
 			"transparent": false,
@@ -2133,6 +2247,12 @@
 			"deprecated": false
 		},
 		"editorOverviewRuler.addedForeground": {
+			"dark": null,
+			"light": null,
+			"transparent": false,
+			"deprecated": false
+		},
+		"editorOverviewRuler.agentFeedbackForeground": {
 			"dark": null,
 			"light": null,
 			"transparent": false,
@@ -3584,6 +3704,24 @@
 			"transparent": false,
 			"deprecated": false
 		},
+		"modernSideBar.background": {
+			"dark": null,
+			"light": null,
+			"transparent": false,
+			"deprecated": false
+		},
+		"modernSideBar.border": {
+			"dark": null,
+			"light": null,
+			"transparent": false,
+			"deprecated": false
+		},
+		"modernSideBar.foreground": {
+			"dark": null,
+			"light": null,
+			"transparent": false,
+			"deprecated": false
+		},
 		"modernTab.activeBackground": {
 			"dark": null,
 			"light": null,
@@ -3945,6 +4083,12 @@
 			"deprecated": false
 		},
 		"panelTitle.border": {
+			"dark": null,
+			"light": null,
+			"transparent": false,
+			"deprecated": false
+		},
+		"panelTitle.connectedTabsBorder": {
 			"dark": null,
 			"light": null,
 			"transparent": false,
@@ -4557,6 +4701,12 @@
 			"deprecated": false
 		},
 		"sideBarTitle.border": {
+			"dark": null,
+			"light": null,
+			"transparent": false,
+			"deprecated": false
+		},
+		"sideBarTitle.connectedTabsBorder": {
 			"dark": null,
 			"light": null,
 			"transparent": false,

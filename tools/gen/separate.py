@@ -23,6 +23,7 @@ sys.dont_write_bytecode = True
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', d) for d in ('lib', 'gen', 'check')]
 import pool
 import roles as R
+from comfort import MAIN_ROLES
 from colorlib import cr, fit, h, hx, oklch
 from themefile import load, norm_hex
 
@@ -256,6 +257,14 @@ def fix(rules: list, src: dict, t: dict, comment_rule) -> list:
             target[id(g)] = v
     n_tok = len(hit) or 1
     now = {id(g): g['color'] for g in groups}
+    representatives = {role: _hex(pool.role_value(rules, role, fg)) for role in MAIN_ROLES}
+
+    def candidates(g):
+        # 降低总撞色数时, 不能把另一种主要语法角色的代表色当成空闲颜色.
+        if g['role'] not in MAIN_ROLES:
+            return cands
+        taken = [v for role, v in representatives.items() if role != g['role'] and v]
+        return [c for c in cands if all(R.de(c, used) >= R.SAME_DE for used in taken)]
 
     def occupied(g, c) -> bool:
         return any(o is not g and o['role'] != g['role'] and len(o['tokens']) >= OCCUPIED_SHARE * n_tok and R.de(now[id(o)], c) < R.SAME_DE
@@ -282,6 +291,8 @@ def fix(rules: list, src: dict, t: dict, comment_rule) -> list:
         st.over, st.ws = over, ws
         cur = st.score(ws)
         g['moved'] = True
+        if representatives.get(g['role']) == g['color']:
+            representatives[g['role']] = c
         now[id(g)] = c
         chosen.update({x: c for x in g['sels']})
         moves.append(dict(role=g['role'], old=g['color'], new=c, selectors=len(g['sels']), tokens=len(g['tokens']), target=target.get(id(g)), kind=kind))
@@ -301,7 +312,7 @@ def fix(rules: list, src: dict, t: dict, comment_rule) -> list:
         if g['role'] not in st.bad_roles():
             continue
         best = None
-        for c in cands:
+        for c in candidates(g):
             if R.de(c, g['color']) >= APART_DE and _hue_gap(c, tv) <= RESTORE_NEAR and not occupied(g, c):
                 over, ws = st.trial(g['tokens'], c)
                 m = st.score(ws)
@@ -319,7 +330,7 @@ def fix(rules: list, src: dict, t: dict, comment_rule) -> list:
         for g in groups:
             if g.get('moved') or (g['role'] in CORE and not allow_core):
                 continue
-            for c in cands:
+            for c in candidates(g):
                 if R.de(c, g['color']) >= APART_DE:
                     over, ws = st.trial(g['tokens'], c)
                     options.append((g, c, st.score(ws), penalty(g, c), over, ws))
@@ -351,7 +362,7 @@ def fix(rules: list, src: dict, t: dict, comment_rule) -> list:
         for g in groups:
             if g.get('moved') or g['role'] not in roles_bad:
                 continue
-            for c in cands:
+            for c in candidates(g):
                 if R.de(c, g['color']) >= APART_DE:
                     over, ws = st.trial(g['tokens'], c)
                     m = st.score(ws)

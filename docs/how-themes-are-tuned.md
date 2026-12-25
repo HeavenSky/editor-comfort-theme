@@ -18,27 +18,30 @@ Completion treats a `null` color as unset. It fills colors in the generated them
 - Syntax rules come from a pool merged from all original themes and are added only for scopes the original leaves uncolored.
 - Some pool rules would recolor, through an outer scope, a token the original already colors. The build finds them by tokenizing sample files and skips them.
 - Bracket pair colors 1–3 use the theme's own colors; 4–6 stay unset, as in VS Code.
-- Terminal colors the original leaves unset come from its own syntax colors, one per color slot (red, green, yellow and so on), so C One Light's terminal yellow is its gold `#986801`. An unset terminal background follows the panel background, as VS Code does for the terminal in the panel.
+- Missing terminal colors come from the theme's syntax palette. The terminal background defaults to the panel background before tuning.
 
-## Fix only what is hard to read
+<a id="fix-only-what-is-hard-to-read"></a>
 
-**Of a color and its background, only the one causing the problem changes, and only as far as needed, keeping hue and saturation.**
+## Balance contrast in VS Code
+
+Body text stays between 6.5:1 and 8.5:1. The palette softens very light or dark backgrounds and limits the chroma of syntax and terminal accents. Sidebar rows get progressively more visible from hover to inactive selection to active selection. The text must retain at least 4.5:1 contrast on each fill.
 
 | What                                                       | Minimum |
 | ---------------------------------------------------------- | ------- |
-| Body text                                                  | 4.5     |
+| Body text                                                  | 6.5     |
 | Syntax colors                                              | 4.5     |
 | Terminal normal and bright colors                          | 4.5     |
-| Comments                                                   | 3.4     |
-| Terminal dim gray (ANSI `90m`)                             | 3.4     |
+| Comments                                                   | 4.5     |
+| Terminal dim gray (ANSI `90m`)                             | 4.5     |
 | Body text on selections, find matches and other highlights | 3.5     |
 
-- Editor and input selections are made visible, starting from the original selection color and changing only what is needed.
-- In VS Code, the terminal selection starts from the original theme's terminal selection color, falling back to its editor selection color when unset. Visibility and text readability are checked against the terminal's own background and text colors; only when those checks fail is the selection recomputed from the theme's terminal blue. Terminal.app selections are checked separately against the profile's background and text colors.
+- The editor checks syntax colors, comments, semantic tokens and bracket colors against the selection. If the faintest text falls below 3.5:1, the selection moves closer to the background while remaining visible.
+- In the terminal, selected body text retains at least 4.5:1 contrast. The six ANSI accents, their bright variants and the secondary gray must reach 3.5:1 on the selection. Terminal.app uses the active selection color.
+- Buttons with registered normal and hover colors must keep text contrast at or above 4.5:1 in both states. The target color difference between fills is 2–10 (CIEDE2000), so hovering is noticeable without a large jump.
 - The current find match stands out more than the other matches.
 - UI text and lines are raised until they read well next to the theme's body text. Each UI color falls into one of four tiers: content (sidebar text, text on badges and buttons), dimmed (line numbers, input placeholders), line (borders, focus outlines) and background (selected rows). Each tier's minimum is set relative to the contrast of the theme's own body text and calibrated on eight UI reference themes.
 - Translucent colors first gain opacity; after that, only their lightness changes.
-- Text that must flip from light to dark, or the reverse, to read on its background takes the theme's editor background or body text color when that reads better. For example, the text on C Dracula Dark's pink badge becomes `#282A36`.
+- On medium to dark buttons and badges, the palette can deepen the background to keep light text legible. In C One Light, the Source Control count uses `#EDEDED` on `#435BE2`.
 - Colors the theme leaves unset, which VS Code works out from other colors, are left as VS Code computes them.
 - Borders and background layers that the original makes indistinguishable from the surface they sit on (OKLab ΔE below 0.02) are left alone, because the original does not mean to draw them; focus outlines, selections and the current match are still made visible.
 
@@ -55,8 +58,27 @@ Completion treats a `null` color as unset. It fills colors in the generated them
 
 ## Tone down near-white in dark themes
 
-Near-white colors in dark themes, such as `#FFFFFF`, are lowered to OKLCH lightness 0.88 with their hue kept. This applies to body text, UI text, icons and lines, syntax colors and the terminal's white. For example, C Dracula Dark's body text goes from `#F6F6F4` to `#D7D7D6`, and the terminal's bright white in C Ayu Dark, C Owl Dark and C Pale Dark goes from `#FFFFFF` to `#D7D7D7`.
+In all eight dark themes, neutral text in the workbench, code and integrated terminal uses the theme's body text as a brightness reference. If gray text would be hard to read on a button, badge or selected row, the background can darken instead of pushing the text back toward white. Terminal white and bright white stay below 7.5:1 against the terminal background.
 
-## What is left alone
+## Compare two versions on screen
 
-No theme gets a new editor background, dimmer body text other than near-white, or less saturated accent colors.
+Use a checkout with Node.js and uv. The color check runs without a window. It simulates three kinds of color vision deficiency using the [Machado model](https://doi.org/10.1109/TVCG.2009.113). A minimum CIEDE2000 difference below 5 flags a pair for review, not a diagnosis.
+
+```sh
+npm run visual:colors
+```
+
+For a side-by-side comparison, keep a copy of the earlier theme JSON files in a separate directory. On macOS, capture requires VS Code, Codex, Claude Code and an authorized Cua Driver. **Capture opens a separate window and may interrupt your work.** Run it only when you are ready.
+
+```sh
+npm run visual:capture -- .ai-ctx/cache/visual/run1 /path/to/previous/themes
+npm run visual:check -- .ai-ctx/cache/visual/run1
+```
+
+Use a new output directory each time. Open its `index.html` to compare editor, diff and terminal screenshots. The terminal replays local CLI help and generated examples without sending prompts. To substitute short, sanitized output for help, pass `--samples /path/to/samples` to capture. Supply `codex.ansi` and `claude.ansi` with up to six lines of text and SGR styles each. Their contents will appear in screenshots.
+
+The report highlights pixel mismatches, new color vision risks and increases in high-contrast areas or brightness range. Inspect flagged images before changing the palette: focus, overlays and window geometry also affect pixels.
+
+## What the theme cannot control
+
+These measurements use the generated palettes, not the final pixels. A CLI may set RGB colors directly, and the terminal may adjust contrast. [Install the companion themes](themes.md#match-your-cli) for Codex and Claude Code.

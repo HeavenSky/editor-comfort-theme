@@ -1,26 +1,29 @@
-/**
- * 从 CHANGELOG.md 抽取指定版本的小节正文, 写到 stdout, 供 GitHub Release 说明使用。
- *
- * 用法: node scripts/changelog-section.mjs 0.0.1
- * 找不到该版本或正文为空时以退出码 1 结束, 由调用方决定回退方式。
- *
- * 标题格式统一为 `## v<版本> <日期> [标题]`, 标题可选:
- *
- *     ## v0.0.1 2026-08-04
- *     ## v0.0.2 2026-08-05 Port Toolkit
- *
- * 匹配时对 `v` 前缀, 方括号与 `-` 分隔符都保持宽容 (`## 0.0.1`、`## [0.0.1] - 2026-08-04`
- * 同样可被识别), 这样历史文件不会因为格式统一而突然抽不出正文; 新写的小节请用上面那一种。
- */
+// 只读提取 CHANGELOG.md 的版本正文, 将仓库链接指向对应标签, 输出到 stdout.
+//
+// Usage:
+//   node scripts/changelog-section.mjs <版本>
+//   node scripts/changelog-section.mjs -h
+//
+// 版本可带 v 前缀. 标题格式为 ## v<版本> <日期> [标题]. 未找到或正文为空时退出 1.
+// GITHUB_REPOSITORY 指定发布仓库 owner/repo, 缺省使用 package.json 的仓库地址.
+//
+// Examples:
+//   node scripts/changelog-section.mjs 0.0.8
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(fileURLToPath(new URL(".", import.meta.url)), "..");
 
-const version = process.argv[2]?.replace(/^v/, "");
-if (!version) {
-	console.error("用法: node scripts/changelog-section.mjs <version>");
+const arg = process.argv[2];
+if (!arg || arg === "-h" || arg === "--help") {
+	const header = readFileSync(process.argv[1], "utf8").split("\nimport ")[0];
+	console.log(header.replace(/^\/\/ ?/gm, ""));
+	process.exit(arg ? 0 : 2);
+}
+const version = arg.replace(/^v/, "");
+if (!version || arg.startsWith("-") || process.argv.length !== 3) {
+	console.error("请提供一个版本号");
 	process.exit(2);
 }
 
@@ -53,4 +56,15 @@ if (body === "") {
 	process.exit(1);
 }
 
-process.stdout.write(`${body}\n`);
+// Release 正文不在 CHANGELOG.md 所在目录, 直接复制相对路径会让文档链接失效.
+const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+const repository = process.env.GITHUB_REPOSITORY
+	? `https://github.com/${process.env.GITHUB_REPOSITORY}`
+	: pkg.repository.url.replace(/\.git$/, "");
+const notes = body.replace(/(!?\[[^\]\n]*\]\()([^\s)]+)\)/g, (link, prefix, target) => {
+	if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(target)) return link;
+	const kind = prefix.startsWith("!") ? "raw" : "blob";
+	const url = new URL(target, new URL("/CHANGELOG.md", repository));
+	return `${prefix}${repository}/${kind}/v${version}${url.pathname}${url.search}${url.hash})`;
+});
+process.stdout.write(`${notes}\n`);

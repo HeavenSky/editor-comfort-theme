@@ -43,8 +43,8 @@ TINT_MAX_CR, TEXT_ON_MIN = 2.2, 4.5
 TINT_LIGHT_L, (TINT_SAT_MAX, TINT_SAT_LIMIT) = 0.6, (0.40, 0.55)
 # 极端黑白: 亮度低于 / 高于它即为纯黑 / 乌黑, 纯白 / 亮白
 EXTREME_DARK, EXTREME_LIGHT = 0.008, 0.88
-# 次要文字与边框的对比度目标: inactive 落在门禁终端 90m 的理想区间(3.4~4.2), 其余为本主题自定(终端范围无对应指标)
-GRAY_CR = dict(inactive=3.8, inactiveShimmer=5.0, subtle=2.4, promptBorder=1.6, promptBorderShimmer=2.6, rate_limit_empty=1.8)
+# 次要文字不能和只起装饰作用的输入框边线共用低对比度目标.
+GRAY_CR = dict(inactive=4.8, inactiveShimmer=5.4, subtle=4.6, promptBorder=1.6, promptBorderShimmer=2.6, rate_limit_empty=1.8)
 # 背景块: (相对底色的明度差, 彩度); 浅色主题往深, 深色主题往亮 x 1.8; 色相取对应终端色(fg 为正文色)
 TINT = dict(userMessageBackground=(0.035, 0.012), userMessageBackgroundHover=(0.055, 0.014), composerSidebarBackground=(0.025, 0.010),
             memoryBackgroundColor=(0.035, 0.025), bashMessageBackgroundColor=(0.035, 0.025), selectionBg=(0.090, 0.050),
@@ -138,13 +138,14 @@ def build(term: dict) -> tuple[str, dict]:
             hue = oklch(fg if src == 'fg' else term[slot(src)])[2]
             L = Lb - dl if light else Lb + dl * 1.8
             c = from_oklch(L, C, hue)
-            while (neon(c) > NEON_MAX or cr(c, bg) > TINT_MAX_CR - 0.6
-                   or (oklch(c)[0] > TINT_LIGHT_L and sat(c) > TINT_SAT_MAX - 0.02)) and C > 0.005:
-                C *= 0.92
-                c = from_oklch(L, C, hue)
-            # 正文压在上面读不清时把底往底色方向挪回(留 0.03 余量防 hex 取整)
-            while cr(fg, c) < TEXT_ON_MIN + 0.03 and abs(L - Lb) > 0.004:
-                L += 0.004 if light else -0.004
+            # 先缩小明度差再降彩度, 否则深色 Diff 的红绿单词块会一起退成灰色.
+            while True:
+                if (cr(fg, c) < TEXT_ON_MIN + 0.03 or cr(c, bg) > 1.55) and abs(L - Lb) > 0.004:
+                    L += 0.004 if light else -0.004
+                elif C > 0.005 and (neon(c) > NEON_MAX or (L > TINT_LIGHT_L and sat(c) > TINT_SAT_MAX - 0.02)):
+                    C *= 0.92
+                else:
+                    break
                 c = from_oklch(L, C, hue)
         out[token] = hx(unextreme(c))
     return mode, out

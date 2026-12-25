@@ -13,6 +13,9 @@ const SEM =
 
 // [组, 级, 正则, 说明]; 正则对完整键名
 const RULES = [
+	["不适用", "", /^confetti\.color\d+$/, "装饰动画色, 不参与文字分级"],
+	["线条", "中", /BadgeGradient(Start|End)$/, "徽标渐变描边"],
+	["底色", "强", /\.button(Hover)?Background$/, "嵌入式按钮底色"],
 	// ---- 特殊 ----
 	["基准", "", /^editor\.background$/, "编辑区底色, 一切比较的参照"],
 	[

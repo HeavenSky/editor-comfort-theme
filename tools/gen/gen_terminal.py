@@ -2,14 +2,15 @@
 # requires-python = ">=3.11"
 # dependencies = ["pyobjc-framework-Cocoa; sys_platform == 'darwin'"]
 # ///
-# 由 themes.py 生成 macOS Terminal.app 主题 assets/terminal/<name>.terminal(颜色以 sRGB 存储); 手改 .terminal 会在下次生成时被覆盖.
+# 从已生成的 VS Code 终端色板生成 macOS Terminal.app 主题, 手改 .terminal 会在下次生成时被覆盖.
 # 用法: uv run tools/gen/gen_terminal.py [--font MapleMono-NF-CN] [--size 12]
 import argparse, os, plistlib, sys
 
 sys.dont_write_bytecode = True  # 不在 tools/ 下留 __pycache__
 sys.path[:0] = [os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', d) for d in ('lib', 'gen', 'check')]
 from AppKit import NSColor, NSFont, NSKeyedArchiver
-from themes import ANSI, build
+from themes import ANSI, manifest
+from themefile import load, parse
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 OUT = os.path.join(ROOT, 'assets', 'terminal')
@@ -49,13 +50,17 @@ def main() -> int:
         print(f'字体 {args.font} 未安装, 改用 Menlo', file=sys.stderr)
         font = NSFont.fontWithName_size_('Menlo-Regular', args.size)
     os.makedirs(OUT, exist_ok=True)
-    for t in build():
+    for t in manifest():
+        colors = load(os.path.join(ROOT, 'themes', t['source']))['colors']
+        def terminal(key):
+            return color(parse(colors['terminal.' + key])[0])
         p = dict(BASE, name=t['label'], Font=archive(font))
-        p.update(BackgroundColor=color(t['bg']), TextColor=color(t['fg']), TextBoldColor=color(t['bold']),
-                 CursorColor=color(t['cursor']), SelectionColor=color(t['sel']))
+        cursor = colors.get('terminalCursor.foreground') or colors['editorCursor.foreground']
+        p.update(BackgroundColor=terminal('background'), TextColor=terminal('foreground'), TextBoldColor=terminal('foreground'),
+                 CursorColor=color(parse(cursor)[0]), SelectionColor=terminal('selectionBackground'))
         for n in ANSI:
-            p[f'ANSI{n}Color'] = color(t['ansi'][n])
-            p[f'ANSIBright{n}Color'] = color(t['ansi']['Bright' + n])
+            p[f'ANSI{n}Color'] = terminal('ansi' + n)
+            p[f'ANSIBright{n}Color'] = terminal('ansiBright' + n)
         path = os.path.join(OUT, t['name'] + '.terminal')
         with open(path, 'wb') as f:
             plistlib.dump(p, f, fmt=plistlib.FMT_XML)

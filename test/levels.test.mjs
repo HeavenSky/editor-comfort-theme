@@ -12,11 +12,8 @@ import { calibrateByKeys, median, quantile, rulePairs, tmean } from "../tools/la
  */
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const registry = new Set(
-	Object.keys(
-		JSON.parse(readFileSync(join(ROOT, "assets/vscode/color-registry.json"), "utf8")).colors
-	)
-);
+const snapshot = JSON.parse(readFileSync(join(ROOT, "assets/vscode/color-registry.json"), "utf8"));
+const registry = new Set(Object.keys(snapshot.colors));
 const levels = JSON.parse(readFileSync(join(ROOT, "assets/levels.json"), "utf8"));
 const levelOf = k => levels.keyLevels[k] || "";
 
@@ -111,6 +108,16 @@ describe("calibrateByKeys", () => {
 });
 
 describe("assets/levels.json", () => {
+	it("注册表与默认表达式同版同键, 每个有效颜色键都有分层", () => {
+		const docs = JSON.parse(readFileSync(join(ROOT, "assets/vscode/color-docs.json"), "utf8"));
+		expect(docs.vscodeVersion).toBe(snapshot.vscodeVersion);
+		expect(docs.failed).toEqual({});
+		expect(new Set(Object.keys(docs.colors))).toEqual(registry);
+		const active = [...registry].filter(k => !snapshot.colors[k].deprecated);
+		expect(active.filter(k => !levelOf(k) || levelOf(k) === "未归类")).toEqual([]);
+		expect(active.filter(k => !docs.colors[k].description)).toEqual([]);
+	});
+
 	it("每个配对都标明来源, 底色键都在注册表里", () => {
 		for (const [k, us] of Object.entries(levels.pairs)) {
 			expect(["census", "rule"]).toContain(levels.pairsFrom[k]);

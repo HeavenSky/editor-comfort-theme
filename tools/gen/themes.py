@@ -1,8 +1,7 @@
 # 全部主题的定义, 是 VS Code 主题与 Terminal.app 主题的唯一数据来源.
 #
 # 每套主题都按补全段的中间主题 assets/full-theme/<name>-full.json(complete.py)适配: 底色, 正文, 光标, 选区与 16 色终端取自它,
-# 再经 tools/gen/steps.py 登记的调色步骤调整; 步骤全关时这些值与 full 相同. Terminal 主题只用 bg / fg / bold / cursor / sel / ansi;
-# VS Code 主题另用 term_bg / term_fg / term_sel 作终端底色, 文字色与选区(term_selection 重算时才有 term_sel_inactive 并写回).
+# 再经 tools/gen/steps.py 登记的调色步骤调整; 步骤全关时这些值与 full 相同. Terminal.app 和 CLI 从 VS Code 的最终色板导出.
 # 命名: <name>-dark / <name>-light(与 assets/source/ 的原主题同名), 显示名 C <Name> Dark / Light.
 import json, os
 

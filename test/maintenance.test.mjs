@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -5,6 +6,19 @@ import { Readable } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { captureComplete, captureIndex } from "../tools/lab/capture-batches.mjs";
 import { readJsonBody, writeJsonAtomic } from "../tools/lib/http-json.mjs";
+
+it("Release 说明的文档链接指向发布仓库的版本标签, 不混入前一版", () => {
+	const notes = execFileSync(process.execPath, ["scripts/changelog-section.mjs", "v0.0.8"], {
+		encoding: "utf8",
+		env: { ...process.env, GITHUB_REPOSITORY: "example/themes" },
+		timeout: 5000,
+	});
+	expect(notes).toContain(
+		"https://github.com/example/themes/blob/v0.0.8/docs/themes.md#match-your-cli"
+	);
+	expect(notes).not.toContain("](docs/");
+	expect(notes).not.toContain("## v0.0.7");
+});
 
 describe("采集批次", () => {
 	let out;
